@@ -83,13 +83,28 @@ var liveAgents = map[string]bool{"claude": true, "grok": true, "pi": true}
 // the tools the agent spawned.
 // ponytail: unix only (Setpgid); a Windows build needs a job object here.
 func command(ctx context.Context, cwd, bin string, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, bin, args...)
+	var cmd *exec.Cmd
+	if inFlatpak {
+		// flatpak-spawn signals the host process alone: a shell there runs
+		// the agent in a group of its own and passes signals on to it.
+		cmd = hostCommand(ctx, "/bin/sh", append([]string{"-c", groupScript, "sh", bin}, args...)...)
+	} else {
+		cmd = exec.CommandContext(ctx, bin, args...)
+	}
 	cmd.Dir = cwd
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	sig := syscall.SIGKILL
+	if inFlatpak { // flatpak-spawn passes SIGTERM on to the agent's group on the host; SIGKILL it cannot
+		sig = syscall.SIGTERM
+	}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, sig) }
 	cmd.WaitDelay = 15 * time.Second
 	return cmd
 }
+
+// groupScript runs "$@" in a process group of its own, and ends the group
+// on SIGTERM, SIGINT or SIGHUP; it exits as "$@" does.
+const groupScript = `set -m; "$@" & pid=$!; trap 'kill -TERM -- -$pid 2>/dev/null' TERM INT HUP; while :; do wait $pid; s=$?; kill -0 $pid 2>/dev/null || exit $s; done`
 
 // agentHome is a folder of the board's own for an agent's config, so the
 // agent runs apart from the user's: their rules, plugins and servers stay

@@ -1,0 +1,63 @@
+name: Linux
+
+# Tests on Linux and builds the Flatpak bundle, on every push to main and
+# pull request. release.yml calls it for a tag and attaches the bundle to
+# the release.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      # sqlite3 reads the agents' session stores and OpenBot's database.
+      - name: Install sqlite3
+        run: sudo apt-get update && sudo apt-get install -y sqlite3
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
+
+  flatpak:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Install flatpak-builder
+        run: sudo apt-get update && sudo apt-get install -y flatpak flatpak-builder imagemagick
+
+      - name: Version
+        id: version
+        run: echo "version=$(jq -r .version mygo.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache flatpak-builder
+        uses: actions/cache@v4
+        with:
+          path: packaging/flatpak/build/.flatpak-builder
+          key: flatpak-builder-${{ hashFiles('packaging/flatpak/**/*.json', 'packaging/flatpak/*.yml') }}
+
+      - name: Build the bundle
+        run: packaging/flatpak/build.sh --bundle "agent-kanban-${{ steps.version.outputs.version }}-linux-x86_64.flatpak"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-kanban-${{ steps.version.outputs.version }}-flatpak
+          path: agent-kanban-*.flatpak

@@ -8,7 +8,6 @@ package main
 // anything changes.
 
 import (
-	"os/exec"
 	"slices"
 )
 
@@ -23,7 +22,7 @@ var agentBins = map[string]string{"claude": "claude", "antigravity": "agy", "cop
 // installed reports whether an agent's CLI is on PATH.
 // ponytail: a PATH lookup each call; cache it if pickups ever get frequent.
 var installed = func(agent string) bool {
-	_, err := exec.LookPath(agentBins[agent])
+	_, err := lookPath(agentBins[agent])
 	return err == nil
 }
 

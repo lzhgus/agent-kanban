@@ -8,7 +8,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"crypto/rand"
 	_ "embed"
@@ -19,7 +18,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -87,6 +85,20 @@ type Task struct {
 	// Unread: its turn ended where it waits for you, and you have not
 	// looked at it since.
 	Unread bool
+	// On a project's board (projects.go); 0 for the home board's alone.
+	Project    int
+	List       int     // the list it was put in; 0 for the one its status has
+	ListStatus Status  // its status when it was put there
+	Pos        float64 // its place in its list
+	// Trello's parts of a card.
+	Labels     []int    // of its board
+	Members    []string // OpenBot agents, by id
+	Due        time.Time
+	DueDone    bool
+	Cover      string // a key of labelColors; "" for none
+	Checklists []*Checklist
+	Comments   []Comment
+	Archived   bool
 	// Doing is the last turn's kind ("turn 2", "plan", "review 1/3", …):
 	// its label while it runs, and after a restart, whether to resume it.
 	Doing string
@@ -189,6 +201,10 @@ type board struct {
 	// Schedules file tasks on a timetable (schedule.go).
 	Schedules      []*Schedule
 	NextScheduleID int
+	// Projects are the boards of projects, Trello's (projects.go).
+	Projects      []*Project
+	NextProjectID int
+	Current       int // the board shown: a project's, or 0 for the home board
 
 	path            string
 	worktrees       string // where tasks' worktrees go
@@ -225,6 +241,30 @@ type board struct {
 	copyText   func(string) // to the clipboard
 	outsideURL string       // the MCP server for agents outside the board; "" without one
 	copied     time.Time    // when the terminal command was copied, for its label
+
+	// The project boards (projects.go, trello.go, cardback.go).
+	openbot                           *openBot               // as last read; nil without OpenBot
+	obWatcher                         *watcher               // reads OpenBot's threads
+	obMsgs                            map[string][]obMessage // the threads read, by task
+	cardOpen                          *Task                  // the card whose back shows
+	obOpen                            string                 // or the OpenBot task's
+	cardShown                         bool                   // a back shows
+	editingDesc                       bool
+	descDraft                         string
+	comment                           string
+	showDetails                       bool
+	itemDrafts                        map[int]string // checklists' new items, by checklist
+	pops                              map[string]*bool
+	filters                           map[int]*cardFilter // by board
+	addingTo                          int                 // the list whose composer is open
+	cardText                          string
+	cardAgent                         string
+	addingList                        bool
+	listText                          string
+	boardDialog                       bool
+	boardEdit                         *Project // nil: a new board
+	bdName, bdColor, bdDir, bdChannel string
+	bdAgents                          map[string]bool
 
 	// the new-task form, the handoff picker and the review row
 	title, prompt, agent, model, dir string
@@ -850,7 +890,7 @@ func (b *board) publish(t *Task) {
 	go func() {
 		url, err := ws.publish(title, body)
 		if err == nil {
-			exec.Command("open", url).Run()
+			openURL(url)
 		}
 		b.update(func() {
 			t.pushing = false
@@ -1237,15 +1277,18 @@ func (b *board) remove(t *Task) {
 // system's bare PATH, the PATH of the user's login shell: the agents' CLIs
 // are on it (~/.local/bin, Homebrew, npm). Run from a terminal, it has it.
 func useShellPath() {
-	if os.Getenv("TERM") != "" {
+	if os.Getenv("TERM") != "" && !inFlatpak {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	// Interactive too: .zshrc is where many put PATH. Its prompts and
-	// warnings print around the markers.
-	out, err := exec.CommandContext(ctx, cmp.Or(os.Getenv("SHELL"), "/bin/zsh"), "-ilc", `printf '\n'"$1"'%s'"$1"'\n' "$PATH"`, "sh", pathMarker).Output()
-	if p := markedPath(out); p != "" {
+	// warnings print around the markers. The script is the same in sh,
+	// zsh and fish, which joins a quoted $PATH with colons.
+	out, err := hostCommand(ctx, loginShell(), "-ilc", `printf '\n`+pathMarker+`%s`+pathMarker+`\n' "$PATH"`).Output()
+	if p := markedPath(out); p != "" && inFlatpak {
+		os.Setenv(hostPathVar, p) // the sandbox keeps its own
+	} else if p != "" {
 		os.Setenv("PATH", p+string(os.PathListSeparator)+os.Getenv("PATH"))
 	} else {
 		log.Printf("reading the login shell's PATH: %v", err)
@@ -1268,6 +1311,7 @@ func markedPath(out []byte) string {
 var trayIcon []byte
 
 func main() {
+	setupFlatpak()
 	useShellPath()
 	dir, err := os.UserConfigDir()
 	if err != nil {
@@ -1346,11 +1390,20 @@ func main() {
 			}
 		}()
 		go b.watchQuotas(win.Update)
-		go func() { // watch the agents run outside the board
+		go func() { // watch the agents run outside the board, and OpenBot
 			w := newWatcher()
+			obw := newWatcher()
+			ob := newOpenBotReader(obw)
+			win.Update(func() { b.obWatcher = obw })
 			for {
 				sessions := w.scan(time.Now())
-				win.Update(func() { b.setSessions(sessions) })
+				o, changed := ob.read()
+				win.Update(func() {
+					b.setSessions(sessions)
+					if changed {
+						b.openbot = o
+					}
+				})
 				time.Sleep(scanEvery)
 			}
 		}()

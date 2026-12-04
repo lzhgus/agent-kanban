@@ -49,7 +49,7 @@ type fileChange struct {
 var repoMu sync.Mutex
 
 func git(dir string, args ...string) (string, error) {
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd := hostCommand(nil, "git", append([]string{"-C", dir}, args...)...)
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
 	out, err := cmd.CombinedOutput()
 	s := strings.TrimSpace(string(out))
@@ -218,7 +218,7 @@ const diffFileMax = 1 << 20 // a side larger than this shows a note instead
 // where it does not exist.
 func (w *Workspace) texts(path string) (before, after string, err error) {
 	show := func(rev string) (string, error) {
-		out, err := exec.Command("git", "-C", w.Worktree, "show", rev+":"+path).Output()
+		out, err := hostCommand(nil, "git", "-C", w.Worktree, "show", rev+":"+path).Output()
 		if err != nil {
 			return "", nil // not there on that side
 		}
@@ -311,7 +311,11 @@ func (w *Workspace) prepare(ctx context.Context, log emit) {
 		}
 		if err != nil {
 			os.RemoveAll(dst) // what a clone that failed halfway left
-			out, err = exec.Command("cp", "-R", src, dst).CombinedOutput()
+			cp := []string{"-R", src, dst}
+			if runtime.GOOS == "linux" { // a copy-on-write copy where the file system has them
+				cp = append([]string{"--reflink=auto"}, cp...)
+			}
+			out, err = exec.Command("cp", cp...).CombinedOutput()
 		}
 		if err != nil {
 			log("✗ copying " + rel + ": " + firstLine(strings.TrimSpace(string(out))))
@@ -329,7 +333,7 @@ func (w *Workspace) prepare(ctx context.Context, log emit) {
 	log("── running " + setupScript)
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "/bin/sh", script)
+	cmd := hostCommand(ctx, "/bin/sh", script)
 	cmd.Dir, cmd.Env = w.Worktree, append(os.Environ(), "AGENT_KANBAN_SOURCE="+w.Repo)
 	out2, err := cmd.CombinedOutput()
 	if s := strings.TrimSpace(string(out2)); s != "" {
@@ -348,14 +352,14 @@ func (w *Workspace) publish(title, body string) (string, error) {
 	if w.Base == "" {
 		return "", errors.New("the task forked from a detached HEAD: there is no branch to open a pull request into")
 	}
-	if _, err := exec.LookPath("gh"); err != nil {
+	if _, err := lookPath("gh"); err != nil {
 		return "", errors.New("it takes the GitHub CLI: install gh and run `gh auth login`")
 	}
 	if _, err := git(w.Worktree, "push", "--quiet", "-u", "origin", w.Branch); err != nil {
 		return "", err
 	}
 	gh := func(args ...string) (string, error) {
-		cmd := exec.Command("gh", args...)
+		cmd := hostCommand(nil, "gh", args...)
 		cmd.Dir = w.Worktree
 		out, err := cmd.Output()
 		if err != nil {
@@ -372,28 +376,4 @@ func (w *Workspace) publish(title, body string) (string, error) {
 		return url, nil // the push updated it
 	}
 	return gh("pr", "create", "--head", w.Branch, "--base", w.Base, "--title", title, "--body", body)
-}
-
-// opener is the app that opens a folder for you, as an editor or a
-// terminal: the first of apps installed, or else fallback.
-func opener(fallback string, apps ...string) string {
-	home, _ := os.UserHomeDir()
-	for _, app := range apps {
-		for _, dir := range []string{"/Applications", filepath.Join(home, "Applications")} {
-			if fileExists(filepath.Join(dir, app+".app")) {
-				return app
-			}
-		}
-	}
-	return fallback
-}
-
-var (
-	editorApp   = sync.OnceValue(func() string { return opener("Finder", "Cursor", "Visual Studio Code", "Zed", "Windsurf") })
-	terminalApp = sync.OnceValue(func() string { return opener("Terminal", "iTerm") })
-)
-
-// openIn opens a folder in an app.
-func openIn(app, dir string) error {
-	return exec.Command("open", "-a", app, dir).Run()
 }

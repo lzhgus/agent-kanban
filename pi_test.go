@@ -99,7 +99,7 @@ func TestFakePi(t *testing.T) {
 	if len(r.SessionRef) != 36 || r.Text != "re: hello" || r.Err != "" || r.Usage != (Usage{Input: 10, Output: 3, CacheRead: 4, CacheWrite: 1, CostUSD: 0.02}) {
 		t.Errorf("first turn: %+v", r)
 	}
-	sessions := filepath.Join(os.Getenv("HOME"), "Library", "Application Support", "agent-kanban", "pi-home", "sessions")
+	sessions := filepath.Join(userConfigDir(t), "agent-kanban", "pi-home", "sessions")
 	want := []string{
 		"args --mode rpc --session-dir " + sessions + " --session-id " + r.SessionRef,
 		`config mcp={"mcpServers":{"kanban":{"exposure":"direct","url":"http://127.0.0.1:1/mcp/x"}}} settings={"defaultModel":"k3","defaultProvider":"kimi-coding"} auth=` + filepath.Join(user, "auth.json"),

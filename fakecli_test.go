@@ -19,7 +19,24 @@ import (
 	"time"
 )
 
+// userConfigDir is where the app keeps its folders under the test's HOME.
+func userConfigDir(t *testing.T) string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func TestMain(m *testing.M) {
+	// Tests run under a HOME of their own: give git an identity, which
+	// Linux, unlike macOS, does not make up from the host name.
+	// As configuration, so the -c user.name of an agent's commit wins.
+	if os.Getenv("GIT_CONFIG_COUNT") == "" {
+		for k, v := range map[string]string{"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "user.name", "GIT_CONFIG_VALUE_0": "t", "GIT_CONFIG_KEY_1": "user.email", "GIT_CONFIG_VALUE_1": "t@t"} {
+			os.Setenv(k, v)
+		}
+	}
 	switch os.Getenv("FAKE_CLI") {
 	case "agy":
 		fakeAgy()

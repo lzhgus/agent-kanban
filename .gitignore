@@ -5,3 +5,5 @@
 /.mygo/
 
 .DS_Store
+/packaging/flatpak/build/
+/packaging/flatpak/.flatpak-builder/
