@@ -1,0 +1,46 @@
+# Flatpak of Agent Kanban, from a binary built on this machine:
+# packaging/flatpak/build.sh builds it and installs it for the user.
+#
+# The agents' CLIs, git and gh run on the host, through flatpak-spawn
+# --host (host.go), so the app needs the host's files at their own paths
+# and the Flatpak portal (org.freedesktop.Flatpak).
+app-id: io.github.lzhgus.AgentKanban
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: agent-kanban
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --filesystem=host
+  - --filesystem=/tmp
+  - --talk-name=org.freedesktop.Flatpak
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --talk-name=org.freedesktop.secrets
+modules:
+  # The tray icon (mygo loads libayatana-appindicator3 at run time).
+  - libayatana-appindicator/libayatana-appindicator-gtk3.json
+
+  - name: agent-kanban
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 agent-kanban /app/bin/agent-kanban
+      - install -Dm644 io.github.lzhgus.AgentKanban.desktop /app/share/applications/io.github.lzhgus.AgentKanban.desktop
+      - install -Dm644 io.github.lzhgus.AgentKanban.metainfo.xml /app/share/metainfo/io.github.lzhgus.AgentKanban.metainfo.xml
+      - install -Dm644 icon-256.png /app/share/icons/hicolor/256x256/apps/io.github.lzhgus.AgentKanban.png
+      - install -Dm644 icon-512.png /app/share/icons/hicolor/512x512/apps/io.github.lzhgus.AgentKanban.png
+    sources:
+      - type: file
+        path: build/agent-kanban
+      - type: file
+        path: build/icon-256.png
+      - type: file
+        path: build/icon-512.png
+      - type: file
+        path: io.github.lzhgus.AgentKanban.desktop
+      - type: file
+        path: io.github.lzhgus.AgentKanban.metainfo.xml

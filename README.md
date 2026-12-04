@@ -133,6 +133,17 @@ it supports, installed and signed in. You don't need Go unless you
   Build sessions you run in a terminal show up on the board too, read-only,
   with what they are doing and their token usage where the agent records it.
 
+- **Project boards.** Besides the home board, create a board per project,
+  in the manner of Trello: lists of your own beside lists that follow a
+  status (cards move there as their agent works), drag cards and lists,
+  search and filter by member, label and due date. A card has a cover,
+  labels, members, a due date, a description, checklists and comments, on
+  a back that opens over the board; **Agent details** opens its run.
+- **OpenBot.** With OpenBot installed, a board's
+  members are OpenBot agents, and a board linked to one of its channels
+  shows the channel's tasks, with their thread, beside its own cards. The
+  board reads OpenBot's database read-only: tasks are filed in OpenBot.
+
 ## Supported agents
 
 | Agent | Run tasks | Board tools (MCP) | Quota |
@@ -185,7 +196,7 @@ CLIs.
 
 ### Build from source
 
-Prefer to run it from source? You need macOS, [Go](https://go.dev/dl/)
+Prefer to run it from source? You need macOS or Linux, [Go](https://go.dev/dl/)
 1.27.3 or newer, git, and at least one of the agent CLIs above, installed
 and signed in.
 
@@ -209,7 +220,31 @@ file, or point `icon` at `assets/icon-alt-cream.png`, and rebuild to swap it.
 
 The app and `go run .` share the same board.
 
-Linux should work but is untested. Windows is not supported yet.
+### Linux
+
+`go run .` and `go build .` work on Linux too. They need GTK 3 (and
+`libayatana-appindicator3` for the tray icon). **Open in** uses the first of
+Cursor, VS Code, VSCodium, Zed and Windsurf on your PATH, and a terminal such as
+Ghostty, kitty, Alacritty, Konsole or GNOME Terminal.
+
+To build and install it as a Flatpak for your user (needs `flatpak-builder`;
+it fetches `org.gnome.Sdk//51` from Flathub if missing):
+
+```sh
+packaging/flatpak/build.sh
+flatpak run io.github.lzhgus.AgentKanban
+```
+
+`packaging/flatpak/build.sh --bundle agent-kanban.flatpak` writes a
+single-file bundle instead, as CI does for every pull request and release
+(`.github/workflows/linux.yml`); install one with
+`flatpak install --user agent-kanban.flatpak`.
+
+The agents' CLIs, git and gh stay on your system: the Flatpak runs them on
+the host through `flatpak-spawn --host`, with your login shell's PATH, and
+shares the board with `go run .`.
+
+Windows is not supported yet.
 
 ## How a task flows
 

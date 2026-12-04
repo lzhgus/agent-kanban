@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.lzhgus.AgentKanban</id>
+  <name>Agent Kanban</name>
+  <summary>One board for all your coding agents</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <launchable type="desktop-id">io.github.lzhgus.AgentKanban.desktop</launchable>
+  <url type="homepage">https://agent-kanban.lzhgus.com</url>
+  <description>
+    <p>Runs Claude Code, GitHub Copilot CLI, Antigravity, Grok Build, Pi, Kimi Code and
+    OpenCode as tasks on a kanban board, each on its own git branch. It drives the CLIs
+    installed on your machine, so it uses your existing subscriptions.</p>
+  </description>
+  <releases>
+    <release version="0.1.4" date="2026-12-04"/>
+  </releases>
+</component>

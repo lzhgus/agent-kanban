@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Agent Kanban
+Comment=One board for all your coding agents
+Exec=agent-kanban
+Icon=io.github.lzhgus.AgentKanban
+Terminal=false
+Categories=Development;
+Keywords=claude;codex;copilot;agent;kanban;
+StartupNotify=true
+StartupWMClass=agent-kanban
