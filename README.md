@@ -192,7 +192,7 @@ CLIs.
 
 ### Build from source
 
-Prefer to run it from source? You need macOS, [Go](https://go.dev/dl/)
+Prefer to run it from source? You need macOS or Linux, [Go](https://go.dev/dl/)
 1.27.3 or newer, git, and at least one of the agent CLIs above, installed
 and signed in.
 
@@ -202,7 +202,12 @@ cd agent-kanban
 go run .
 ```
 
-### Build the app
+On Linux, run `go run .` in a desktop session with GTK 3 installed. The tray
+icon needs `libayatana-appindicator3` or `libappindicator3`. Install `xdg-utils`
+to open links and folders, and `sqlite3` to watch SQLite-backed sessions.
+Linux desktop testing has been limited. No Linux package is available yet.
+
+### Build the macOS app
 
 To build your own app bundle instead of using the release DMG:
 
@@ -216,7 +221,7 @@ file, or point `icon` at `assets/icon-alt-cream.png`, and rebuild to swap it.
 
 The app and `go run .` share the same board.
 
-Linux should work but is untested. Windows is not supported yet.
+Windows is not supported yet.
 
 ## How a task flows
 

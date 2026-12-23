@@ -1079,10 +1079,11 @@ func (b *board) detailView(c *ui.Context, p palette, task *Task) {
 			}
 			ui.Box(c).Grow(1)
 			for _, o := range []struct {
-				key, app string
-				icon     *ui.SVG
+				key  string
+				app  launcher
+				icon *ui.SVG
 			}{{"open-editor", editorApp(), iconCode}, {"open-terminal", terminalApp(), iconTerminal}} {
-				if button(c, p, o.key, "", o.icon, ghost).Label("Open in " + o.app).Tooltip("Open " + task.workDir() + " in " + o.app).Clicked() {
+				if button(c, p, o.key, "", o.icon, ghost).Label("Open in " + o.app.Name).Tooltip("Open " + task.workDir() + " in " + o.app.Name).Clicked() {
 					b.openFolder(task, o.app)
 				}
 			}

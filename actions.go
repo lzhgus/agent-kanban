@@ -134,8 +134,8 @@ func (b *board) workspaceMenu(m *ui.Menu, t *Task) {
 	}
 	if t.Dir != "" {
 		m.Separator()
-		for _, app := range []string{editorApp(), terminalApp()} {
-			if m.Item("Open in " + app).Chosen() {
+		for _, app := range []launcher{editorApp(), terminalApp()} {
+			if m.Item("Open in " + app.Name).Chosen() {
 				b.openFolder(t, app)
 			}
 		}
@@ -149,11 +149,11 @@ func (t *Task) workDir() string {
 	return t.Dir
 }
 
-func (b *board) openFolder(t *Task, app string) {
+func (b *board) openFolder(t *Task, app launcher) {
 	dir := t.workDir()
 	go func() {
-		if err := openIn(app, dir); err != nil {
-			b.update(func() { t.addLog("✗ opening it in " + app + ": " + err.Error()) })
+		if err := app.open(dir); err != nil {
+			b.update(func() { t.addLog("✗ opening it in " + app.Name + ": " + err.Error()) })
 		}
 	}()
 }

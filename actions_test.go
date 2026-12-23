@@ -288,7 +288,7 @@ func TestCardMenu(t *testing.T) {
 		if err := tt.RightClick(task.Title); err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{label, "Merge into main", "Open in " + editorApp(), "Open in " + terminalApp(), "Copy"} {
+		for _, want := range []string{label, "Merge into main", "Open in " + editorApp().Name, "Open in " + terminalApp().Name, "Copy"} {
 			if !slices.Contains(tt.Menu(), want) {
 				t.Errorf("missing %q from %q", want, tt.Menu())
 			}

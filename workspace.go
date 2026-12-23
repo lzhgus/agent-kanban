@@ -311,7 +311,11 @@ func (w *Workspace) prepare(ctx context.Context, log emit) {
 		}
 		if err != nil {
 			os.RemoveAll(dst) // what a clone that failed halfway left
-			out, err = exec.Command("cp", "-R", src, dst).CombinedOutput()
+			cp := []string{"-R", src, dst}
+			if runtime.GOOS == "linux" { // a copy-on-write copy where the file system has them
+				cp = append([]string{"--reflink=auto"}, cp...)
+			}
+			out, err = exec.Command("cp", cp...).CombinedOutput()
 		}
 		if err != nil {
 			log("✗ copying " + rel + ": " + firstLine(strings.TrimSpace(string(out))))
@@ -372,28 +376,4 @@ func (w *Workspace) publish(title, body string) (string, error) {
 		return url, nil // the push updated it
 	}
 	return gh("pr", "create", "--head", w.Branch, "--base", w.Base, "--title", title, "--body", body)
-}
-
-// opener is the app that opens a folder for you, as an editor or a
-// terminal: the first of apps installed, or else fallback.
-func opener(fallback string, apps ...string) string {
-	home, _ := os.UserHomeDir()
-	for _, app := range apps {
-		for _, dir := range []string{"/Applications", filepath.Join(home, "Applications")} {
-			if fileExists(filepath.Join(dir, app+".app")) {
-				return app
-			}
-		}
-	}
-	return fallback
-}
-
-var (
-	editorApp   = sync.OnceValue(func() string { return opener("Finder", "Cursor", "Visual Studio Code", "Zed", "Windsurf") })
-	terminalApp = sync.OnceValue(func() string { return opener("Terminal", "iTerm") })
-)
-
-// openIn opens a folder in an app.
-func openIn(app, dir string) error {
-	return exec.Command("open", "-a", app, dir).Run()
 }

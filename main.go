@@ -8,7 +8,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"crypto/rand"
 	_ "embed"
@@ -917,7 +916,9 @@ func (b *board) publish(t *Task) {
 	go func() {
 		url, err := ws.publish(title, body)
 		if err == nil {
-			exec.Command("open", url).Run()
+			if err := openURL(url); err != nil {
+				log.Printf("opening pull request: %v", err)
+			}
 		}
 		b.update(func() {
 			t.pushing = false
@@ -1318,8 +1319,9 @@ func useShellPath() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	// Interactive too: .zshrc is where many put PATH. Its prompts and
-	// warnings print around the markers.
-	out, err := exec.CommandContext(ctx, cmp.Or(os.Getenv("SHELL"), "/bin/zsh"), "-ilc", `printf '\n'"$1"'%s'"$1"'\n' "$PATH"`, "sh", pathMarker).Output()
+	// warnings print around the markers. The script is the same in sh,
+	// zsh and fish, which joins a quoted $PATH with colons.
+	out, err := exec.CommandContext(ctx, loginShell(ctx), "-ilc", `printf '\n`+pathMarker+`%s`+pathMarker+`\n' "$PATH"`).Output()
 	if p := markedPath(out); p != "" {
 		os.Setenv("PATH", p+string(os.PathListSeparator)+os.Getenv("PATH"))
 	} else {

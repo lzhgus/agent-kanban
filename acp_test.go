@@ -160,7 +160,7 @@ func TestFakeKimi(t *testing.T) {
 	if got := strings.Join(*lines, "\n"); got != "▸ Bash ls\nre: hello" {
 		t.Errorf("log %q", got)
 	}
-	home := filepath.Join(os.Getenv("HOME"), "Library", "Application Support", "agent-kanban", "kimi-home")
+	home := filepath.Join(userConfigDir(t), "agent-kanban", "kimi-home")
 	if link, _ := os.Readlink(filepath.Join(home, "credentials")); link != filepath.Join(user, "credentials") {
 		t.Errorf("credentials: %q", link)
 	}
@@ -196,7 +196,7 @@ func TestFakeOpencode(t *testing.T) {
 	if got := strings.Join(*lines, "\n"); got != "▸ Bash ls\n▸ kanban/ask_user\n▸ Write hi.txt\nre: hello\n▸ Read" {
 		t.Errorf("log %q", got)
 	}
-	home := filepath.Join(os.Getenv("HOME"), "Library", "Application Support", "agent-kanban", "opencode-home")
+	home := filepath.Join(userConfigDir(t), "agent-kanban", "opencode-home")
 	if link, _ := os.Readlink(filepath.Join(home, "data", "opencode", "auth.json")); link != filepath.Join(data, "opencode", "auth.json") {
 		t.Errorf("auth.json: %q", link)
 	}

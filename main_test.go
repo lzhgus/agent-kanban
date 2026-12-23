@@ -323,6 +323,8 @@ func TestShellPath(t *testing.T) {
 	if _, err := os.Stat("/bin/zsh"); err != nil {
 		t.Skip("no zsh")
 	}
+	fakeHome(t)
+	t.Setenv("ZDOTDIR", os.Getenv("HOME"))
 	t.Setenv("TERM", "")
 	t.Setenv("SHELL", "/bin/zsh")
 	t.Setenv("PATH", "/nowhere")

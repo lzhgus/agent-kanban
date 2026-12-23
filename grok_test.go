@@ -139,7 +139,7 @@ func TestFakeGrok(t *testing.T) {
 		t.Errorf("log %q", lines)
 	}
 	// Its home: the user's sign-in, linked, and the folder trusted.
-	home := filepath.Join(os.Getenv("HOME"), "Library", "Application Support", "agent-kanban", "grok-home")
+	home := filepath.Join(userConfigDir(t), "agent-kanban", "grok-home")
 	if link, err := os.Readlink(filepath.Join(home, "auth.json")); err != nil || link != filepath.Join(user, "auth.json") {
 		t.Errorf("auth.json: %q, %v", link, err)
 	}
