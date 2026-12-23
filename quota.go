@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -56,7 +57,7 @@ func probeQuotas() map[string]*Quota {
 	out := map[string]*Quota{}
 	for name, probe := range quotaProbes {
 		bin := agentBins[name]
-		if _, err := lookPath(bin); bin != "" && err != nil {
+		if _, err := exec.LookPath(bin); bin != "" && err != nil {
 			continue
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), probeLimit)

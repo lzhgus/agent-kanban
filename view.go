@@ -148,11 +148,7 @@ func (b *board) view(c *ui.Context) {
 	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
 		b.sidebarView(c, p)
 		ui.Row(c).Grow(1).MinWidth(0).Gap(8).Padding(8, 8, 8, 0).AlignItems(ui.Stretch).Children(func() {
-			if pr := b.project(b.Current); pr != nil {
-				b.projectPane(c, p, pr)
-			} else {
-				b.boardPane(c, p)
-			}
+			b.boardPane(c, p)
 			if b.selected != nil {
 				b.detailView(c, p, b.selected)
 			} else if s := b.findSession(b.selectedSession); s != nil {
@@ -160,10 +156,6 @@ func (b *board) view(c *ui.Context) {
 			}
 		})
 	})
-	b.cardBackView(c, p)
-	if b.boardDialog {
-		b.boardDialogView(c, p)
-	}
 }
 
 // pane is a floating panel: background steps and a soft shadow, no outline.
@@ -187,15 +179,13 @@ func (b *board) sidebarView(c *ui.Context, p palette) {
 			b.composing = !b.composing
 		}
 		b.waitingRow(c, p)
-		ui.Scroll(c.Key("sidebar-scroll")).Grow(1).Shrink(1).MinHeight(0).Gap(4).Children(func() {
-			b.boardsView(c, p)
-			ui.Text(c, "AGENTS").FontSize(10.5).Bold().LetterSpacing(0.8).TextColor(p.muted).Padding(18, 6, 6, 6)
-			b.agentRow(c, p, "", "All agents")
-			for _, name := range []string{"claude", "codex", "antigravity", "copilot", "grok", "pi", "opencode", "kimi"} {
-				b.agentRow(c, p, name, name)
-			}
-		})
+		ui.Text(c, "AGENTS").FontSize(10.5).Bold().LetterSpacing(0.8).TextColor(p.muted).Padding(18, 6, 6, 6)
+		b.agentRow(c, p, "", "All agents")
+		for _, name := range []string{"claude", "codex", "antigravity", "copilot", "grok", "pi", "opencode", "kimi"} {
+			b.agentRow(c, p, name, name)
+		}
 		b.schedulesView(c, p)
+		ui.Box(c).Grow(1)
 		b.terminalRow(c, p)
 		b.limitRow(c, p)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(6).Children(func() {
@@ -328,13 +318,12 @@ func (b *board) agentRow(c *ui.Context, p palette, name, label string) {
 	}
 	row := ui.ButtonBase(c.Key("agent-"+label)).Label(label).FillWidth().Padding(7, 8).Radius(controlRadius).Column().Gap(2).AlignItems(ui.Stretch).Justify(ui.Start)
 	switch {
-	case b.filter == name && b.Current == 0:
+	case b.filter == name:
 		row.Background(p.pane.Alpha(0.75)).Shadow(0, 1, 2, 0, p.ink.Alpha(0.06))
 	case row.Hovered():
 		row.Background(p.ink.Alpha(0.05))
 	}
 	if row.Clicked() {
-		b.showBoard(0)
 		b.filter = name
 	}
 	row.Children(func() {
@@ -515,7 +504,7 @@ func (b *board) composerView(c *ui.Context, p palette) {
 func (b *board) items(s Status) (tasks []*Task, sessions []*Session) {
 	for _, t := range b.Tasks {
 		// A plan waits with the work that does; a queued turn with the running.
-		if (t.Status == s || s == Review && t.Status == Confirm || s == Running && t.Status == Queued) && b.visible(t.Agent) && !t.Archived {
+		if (t.Status == s || s == Review && t.Status == Confirm || s == Running && t.Status == Queued) && b.visible(t.Agent) {
 			tasks = append(tasks, t)
 		}
 	}
