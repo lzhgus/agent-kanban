@@ -102,6 +102,7 @@ func lucide(paths string) *ui.SVG {
 }
 
 var (
+	iconCollapse = lucide(`<path d="m14 6-6 6 6 6"/>`)
 	iconPlus     = lucide(`<path d="M5 12h14"/><path d="M12 5v14"/>`)
 	iconX        = lucide(`<path d="M18 6 6 18"/><path d="m6 6 12 12"/>`)
 	iconPlay     = lucide(`<polygon points="6 3 20 12 6 21 6 3"/>`)
@@ -139,6 +140,14 @@ func (b *board) view(c *ui.Context) {
 	c.SetTheme(p.theme(c.Theme()))
 	b.look()
 	c.OnShortcut(ui.Cmd, ui.KeyJ, b.jumpNext)
+	c.OnShortcut(ui.Cmd, ui.KeyN, func() { b.composing = true })
+	if c.Shortcut(0, ui.KeyEscape) {
+		if b.selected != nil || b.selectedSession != "" {
+			b.selected, b.selectedSession = nil, ""
+		} else {
+			b.clearFilters()
+		}
+	}
 	vibrant := c.Vibrancy()
 	if vibrant {
 		c.Root().Background(ui.Transparent)
@@ -385,6 +394,12 @@ func quotaView(c *ui.Context, p palette, q *Quota) {
 
 func (b *board) boardPane(c *ui.Context, p palette) {
 	pane(ui.Column(c).Grow(1).MinWidth(0), p).Children(func() {
+		for _, t := range b.Tasks {
+			if t.Status == Running {
+				c.After(time.Second)
+				break
+			}
+		}
 		var cols []column
 		for _, s := range columns {
 			col := b.items(s, c.Now())
@@ -410,18 +425,72 @@ func (b *board) boardPane(c *ui.Context, p palette) {
 		// The columns share the pane's width, down to a minimum; past it,
 		// as beside a diff, they scroll sideways.
 		space := avail - 24 - float32(10*(len(cols)-1))
-		todoWidth := max(224, space/float32(len(cols))) // room for quick add and Auto
-		width := max(150, (space-todoWidth)/float32(len(cols)-1))
+		open := len(cols)
+		for _, col := range cols {
+			if b.Collapsed[col.status] {
+				space -= 40
+				open--
+			}
+		}
+		width := space / float32(max(1, open))
+		todoWidth := max(224, width) // room for quick add and Auto
+		if !b.Collapsed[Todo] && open > 1 {
+			width = (space - todoWidth) / float32(open-1)
+		}
+		var cards [][]ui.Element
 		ui.ScrollHorizontal(c.Key("columns")).Grow(1).MinHeight(0).Gap(10).Padding(4, 12, 12, 12).AlignItems(ui.Stretch).Children(func() {
 			for _, col := range cols {
-				w := width
+				w := max(150, width)
 				if col.status == Todo {
 					w = todoWidth
 				}
-				b.columnView(c, p, col, w)
+				if b.Collapsed[col.status] {
+					w = 40
+				}
+				if rows := b.columnView(c, p, col, w); len(rows) > 0 {
+					cards = append(cards, rows)
+				}
 			}
 		})
+		navigate(c, cards)
 	})
+}
+
+// navigate uses just this frame's cards, in the order they appear.
+// Leave arrows to the focused control everywhere else.
+func navigate(c *ui.Context, cols [][]ui.Element) {
+	if len(cols) == 0 {
+		return
+	}
+	if !c.Root().FocusWithin() {
+		if c.Shortcut(0, ui.KeyJ) || c.Shortcut(0, ui.KeyDown) {
+			cols[0][0].Focus().ScrollIntoView()
+		}
+		return
+	}
+	for x, col := range cols {
+		for y, e := range col {
+			if !e.Focused() {
+				continue
+			}
+			switch {
+			case e.Shortcut(0, ui.KeyJ), e.Shortcut(0, ui.KeyDown):
+				y++
+			case e.Shortcut(0, ui.KeyK), e.Shortcut(0, ui.KeyUp):
+				y--
+			case e.Shortcut(0, ui.KeyH), e.Shortcut(0, ui.KeyLeft):
+				x--
+			case e.Shortcut(0, ui.KeyL), e.Shortcut(0, ui.KeyRight):
+				x++
+			default:
+				return
+			}
+			if x >= 0 && x < len(cols) && y >= 0 {
+				cols[x][min(y, len(cols[x])-1)].Focus().ScrollIntoView()
+			}
+			return
+		}
+	}
 }
 
 func (b *board) boardHeader(c *ui.Context, p palette, cols []column, width float32) {
@@ -430,12 +499,12 @@ func (b *board) boardHeader(c *ui.Context, p palette, cols []column, width float
 		title = b.filter
 	}
 	ui.Row(c).Width(width).Height(titleBarHeight).Shrink(0).Padding(0, 10).Gap(6).AlignItems(ui.Center).DragWindow().Children(func() {
-		heading := ui.Text(c, title).Label("Board title").FontSize(15).Bold().Shrink(0)
+		ui.Text(c, title).Label("Board title").FontSize(15).Bold().Shrink(0)
 		if width >= 740 {
 			ui.Text(c, boardSummary(cols)).FontSize(12).TextColor(p.muted).MaxLines(1)
 		}
 		ui.Box(c).Grow(1)
-		search := ui.TextInput(c.Key("search"), &b.search).Label("Search").Placeholder("Search").Tooltip("Search (⌘F or /)").
+		search := ui.TextInput(c.Key("search"), &b.search).FocusBind(&b.searchFocus, true).Label("Search").Placeholder("Search").Tooltip("Search (⌘F or /)").
 			Height(30).Width(210).Shrink(1).MinWidth(0).FontSize(12.5)
 		// Text inputs take printable keys before window shortcuts. The diff
 		// handles its own text, so leave its keys to it explicitly.
@@ -443,8 +512,7 @@ func (b *board) boardHeader(c *ui.Context, p palette, cols []column, width float
 			search.Focus().ScrollIntoView()
 		}
 		if search.Shortcut(0, ui.KeyEscape) {
-			b.search = ""
-			heading.Focus()
+			b.search, b.searchFocus = "", false
 		}
 		b.projectMenu(c, p, width)
 		if b.filtered() && button(c, p, "clear", "Clear", nil, ghost).Padding(0, 5).Shrink(0).Clicked() {
@@ -528,7 +596,7 @@ func (b *board) composerView(c *ui.Context, p palette) {
 	})
 }
 
-func (b *board) columnView(c *ui.Context, p palette, list column, width float32) {
+func (b *board) columnView(c *ui.Context, p palette, list column, width float32) (cards []ui.Element) {
 	s := list.status
 	col := ui.Column(c.Key(s)).Width(width).Shrink(0).Padding(10, 8, 8, 8).Gap(8).Radius(10).Background(p.column)
 	// A column takes tasks and sessions both: one Drop of any, as an
@@ -549,12 +617,34 @@ func (b *board) columnView(c *ui.Context, p palette, list column, width float32)
 	case *Session:
 		b.moveSession(v, s)
 	}
+	if b.Collapsed[s] {
+		col.Padding(10, 0).AlignItems(ui.Center).Cursor(ui.CursorPointer).Label("Expand " + string(s)).Tooltip("Expand " + string(s))
+		if col.Clicked() {
+			b.setCollapsed(s, false)
+		}
+		col.Children(func() {
+			statusDot(c, p.status(s), false)
+			ui.Textf(c, "%d", len(list.items)).FontSize(12).Bold()
+			if s == Todo {
+				b.quickButton(c, p)
+				b.autoSwitch(c)
+			}
+		})
+		return nil
+	}
 	if s == Todo && col.DoubleClicked() { // a double click on the column, not on a card, adds a task
 		b.quickAdding = true
 	}
 	col.Children(func() {
-		ui.Row(c).Gap(7).AlignItems(ui.Center).Padding(0, 4, 2, 4).Tooltip(statusHint[s]).Children(func() {
-			statusDot(c, p.status(s), false)
+		head := ui.Row(c).Height(32).Shrink(0).Gap(5).AlignItems(ui.Center).Padding(0, 2, 2, 0).Tooltip(statusHint[s])
+		head.Children(func() {
+			if head.Hovered() {
+				if button(c, p, "collapse", "", iconCollapse, secondary).Size(18, 22).Label("Collapse " + string(s)).Clicked() {
+					b.setCollapsed(s, true)
+				}
+			} else {
+				ui.Box(c).Width(18).Center().Children(func() { statusDot(c, p.status(s), false) })
+			}
 			ui.Text(c, string(s)).FontSize(12.5).Bold().MaxLines(1).Shrink(0)
 			ui.Text(c, fmt.Sprint(len(list.items))).FontSize(11.5).TextColor(p.muted).FontFeatures("tnum").Shrink(0)
 			if s == Todo {
@@ -576,16 +666,12 @@ func (b *board) columnView(c *ui.Context, p palette, list column, width float32)
 			}
 			n := min(len(list.items), pageSize+b.more[s])
 			for _, i := range list.items[:n] {
-				if i.task != nil {
-					b.cardView(c, p, i.task)
-				} else {
-					b.sessionCardView(c, p, i.session)
-				}
+				cards = append(cards, b.cardView(c, p, i, s, width))
 			}
 			if n < len(list.items) && button(c, p, "more", "Show more", nil, ghost).Clicked() {
 				b.more[s] += pageSize
 			}
-			if list.older > 0 && button(c, p, "older", fmt.Sprintf("%d older", list.older), nil, ghost).Clicked() {
+			if list.older > 0 && button(c, p, "older", fmt.Sprintf("Show %d older", list.older), nil, ghost).Clicked() {
 				b.setDoneWindow("All")
 			}
 			if list.hidden > 0 {
@@ -600,22 +686,32 @@ func (b *board) columnView(c *ui.Context, p palette, list column, width float32)
 			}
 		})
 	})
+	return cards
 }
 
 // todoControls sit in the To Do column's header: a quick add, and Auto,
 // which has free agents pick its tasks up.
 func (b *board) todoControls(c *ui.Context, p palette) {
 	ui.Box(c).Grow(1)
+	b.quickButton(c, p)
+	ui.Text(c, "Auto").FontSize(11).TextColor(p.muted)
+	b.autoSwitch(c)
+}
+
+func (b *board) quickButton(c *ui.Context, p palette) {
 	if button(c, p, "quick-add", "", iconPlus, ghost).Label("Add a task").Tooltip("Add a task (or double-click the column)").Clicked() {
+		if b.Collapsed[Todo] {
+			b.setCollapsed(Todo, false)
+		}
 		b.quickAdding = true
 	}
+}
+
+func (b *board) autoSwitch(c *ui.Context) {
 	on := b.AutoPickup
-	ui.Row(c).Gap(5).AlignItems(ui.Center).Tooltip("Auto: free agents pick tasks up, first come first; one each. Tasks agents file plan first.").Children(func() {
-		ui.Text(c, "Auto").FontSize(11).TextColor(p.muted)
-		if ui.Switch(c.Key("auto"), &on).Label("Auto pickup").Changed() {
-			b.setAutoPickup(on)
-		}
-	})
+	if ui.Switch(c.Key("auto"), &on).Label("Auto pickup").Tooltip("Auto: free agents pick tasks up, first come first; one each. Tasks agents file plan first.").Changed() {
+		b.setAutoPickup(on)
+	}
 }
 
 // quickAddView files a task from the column: Enter adds it, Escape closes.
@@ -624,20 +720,19 @@ func (b *board) quickAddView(c *ui.Context, p palette) {
 		b.quickAgent = anyAgent
 	}
 	ui.Column(c.Key("quick-add")).Gap(8).Padding(10).Radius(10).Background(p.card).InsetShadow(0, 0, 0, 1, p.brand.Alpha(0.6)).Children(func() {
-		ui.TextArea(c.Key("quick-text"), &b.quick).Lines(2, 6).AutoFocus().Placeholder("What should an agent do?").Label("New task").
+		quick := ui.TextArea(c.Key("quick-text"), &b.quick).Lines(2, 6).AutoFocus().Placeholder("What should an agent do?").Label("New task").
 			OnTextKey(func(k ui.TextKey) bool {
-				switch {
-				case k.Key == ui.KeyEnter && k.Mods == 0:
+				if k.Key == ui.KeyEnter && k.Mods == 0 {
 					b.quickAdd(k.Text(), b.quickAgent)
 					k.SetText("")
-					b.quickAdding = false
-					return true
-				case k.Key == ui.KeyEscape:
 					b.quickAdding = false
 					return true
 				}
 				return false
 			})
+		if quick.Shortcut(0, ui.KeyEscape) {
+			b.quickAdding = false
+		}
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Select(c.Key("quick-agent"), &b.quickAgent, agentChoices).Label("Agent").Width(120).Shrink(1).MinWidth(70)
 			ui.Box(c).Grow(1)
@@ -655,125 +750,212 @@ func (b *board) quickAddView(c *ui.Context, p palette) {
 	})
 }
 
-// card is the shared face of a task and a session: it lifts under the
-// pointer and gives a little under a press.
-func card(e ui.Element, p palette, selected bool) ui.Element {
-	e.Cursor(ui.CursorPointer).Padding(11, 12).Gap(6).Radius(10).Background(p.card).
+// card is the shared face of a task and a session.
+func card(e ui.Element, p palette, selected bool) {
+	e.Focusable().FocusRing(false).Cursor(ui.CursorPointer).Padding(11, 12, 6, 12).Gap(6).Radius(10).Background(p.card).
 		Shadow(0, 1, 2, 0, p.ink.Alpha(0.06)).InsetShadow(0, 0, 0, 1, p.stroke.Alpha(0.7))
 	pose := ui.Pose{}
 	switch {
 	case e.Pressed():
 		pose = ui.Pose{Scale: 0.98}
 	case e.Hovered():
-		pose = ui.Pose{Y: -2}
 		e.Shadow(0, 6, 16, -4, p.ink.Alpha(0.14))
 	}
 	e.AnimatePose(pose, ui.Snappy)
-	if selected {
+	if selected || e.Focused() {
 		e.InsetShadow(0, 0, 0, 2, p.brand)
+	}
+	if e.Focused() {
+		e.Shadow(0, 0, 0, 2, p.brand.Alpha(0.22))
 	}
 	if e.Dragging() {
 		e.Opacity(0.35)
 	}
-	return e
 }
 
 func agentLabel(c *ui.Context, p palette, name string, running bool) {
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Gap(6).Shrink(1).MinWidth(14).AlignItems(ui.Center).Children(func() {
 		if running {
 			statusDot(c, p.brand, true)
 		} else {
 			ui.Box(c).Size(7, 7).Radius(3.5).Background(p.agent(name))
 		}
-		ui.Text(c, name).FontSize(11.5).FontWeight(500).TextColor(p.agent(name))
+		ui.Text(c, name).FontSize(11.5).FontWeight(500).TextColor(p.agent(name)).MaxLines(1).Shrink(1).MinWidth(0)
 	})
 }
 
-func (b *board) cardView(c *ui.Context, p palette, task *Task) {
-	e := card(ui.Column(c.Key(task)).Label(task.Title), p, b.selected == task)
-	if !started(task) {
-		e.Drag(task)
+func cardTime(now time.Time, i boardItem) string {
+	if i.at.IsZero() {
+		return ""
+	}
+	if t := i.task; t != nil {
+		if t.Status == Running {
+			d := max(0, int(now.Sub(i.at)/time.Second))
+			if d >= 3600 {
+				return fmt.Sprintf("%dh %02dm", d/3600, d/60%60)
+			}
+			return fmt.Sprintf("%dm %02ds", d/60, d%60)
+		}
+		if t.Status == Confirm || t.Question != nil {
+			return "waiting " + ago(now, i.at)
+		}
+	}
+	return ago(now, i.at)
+}
+
+func cardBadge(task *Task, p palette) (string, ui.Color) {
+	if task == nil {
+		return "", p.muted
+	}
+	switch {
+	case task.Question != nil && !started(task):
+		return "Question", p.amber
+	case task.Status == Queued:
+		return "Queued", p.muted
+	case task.picked && started(task):
+		return "Auto", p.sky
+	case task.rev != nil:
+		return "AI review", p.sky
+	case task.Status == Confirm:
+		return "Plan", p.amber
+	case task.Lead:
+		return "Lead", p.brand
+	case task.Sub:
+		return fmt.Sprintf("Sub of #%d", task.From), p.muted
+	case task.ReadOnly:
+		return "Read-only", p.muted
+	case task.Schedule != 0:
+		return "Scheduled", p.muted
+	}
+	return "", p.muted
+}
+
+func (b *board) cardView(c *ui.Context, p palette, i boardItem, column Status, width float32) ui.Element {
+	task := i.task
+	var e ui.Element
+	var title, agent, dir, note, usage string
+	var working, selected bool
+	color, lines := p.muted, 2
+	if task != nil {
+		e = ui.Column(c.Key(task))
+		title, agent, dir = task.Title, task.Agent, task.Dir
+		working, selected = task.Status == Running, b.selected == task
+		if !started(task) {
+			e.Drag(task)
+		}
+		switch {
+		case working && task.Note != "":
+			note, color = "◆ "+task.Note, p.brand
+		case task.Question != nil:
+			note, color = task.Question.Text, p.amber
+		case task.Status == Failed:
+			note, color = task.Err, p.red
+		case task.Status == Review:
+			note, lines = firstLine(task.Result), 1
+		}
+		if u := task.spent(); u.total() > 0 {
+			usage = " · " + tokens(u.total()) + " tok" + cost(u.CostUSD)
+		}
+	} else {
+		s := i.session
+		e = ui.Column(c.Key(s.key()))
+		title, agent, dir = s.Title, s.Agent, s.Dir
+		working, selected = s.Working, b.selectedSession == s.key()
+		if !working {
+			e.Drag(s)
+		}
+		if column == Failed {
+			note, color = s.Failed, p.red
+		}
+		if s.Tokens > 0 {
+			usage = " · " + tokens(s.Tokens) + " tok"
+		}
+	}
+	card(e.Label(title), p, selected)
+	bg := p.card
+	if column == Failed {
+		bg = bg.Mix(p.red, 0.06)
+		e.Background(bg)
 	}
 	if e.Clicked() {
-		b.open(task)
+		b.openItem(i)
 	}
+	e.ContextMenu(func(m *ui.Menu) { b.cardMenu(m, i, column) })
 	e.Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			agentLabel(c, p, task.Agent, task.Status == Running)
+		ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+			badge, color := cardBadge(task, p)
+			if width < 184 && badge != "" {
+				ui.Box(c).Size(8, 8).Tooltip(agent).Children(func() {
+					dot := p.agent(agent)
+					if working {
+						dot = p.brand
+					}
+					statusDot(c, dot, working)
+				})
+			} else {
+				agentLabel(c, p, agent, working)
+			}
 			ui.Box(c).Grow(1)
-			switch {
-			case task.Question != nil && !started(task):
-				pill(c, "Question", p.amber)
-			case task.Status == Queued:
-				pill(c, "Queued", p.muted)
-			case task.picked && started(task):
-				pill(c, "Auto", p.sky)
-			case task.rev != nil:
-				pill(c, "AI review", p.sky)
-			case task.Status == Confirm:
-				pill(c, "Plan", p.amber)
-			case task.Lead:
-				pill(c, "Lead", p.brand)
-			case task.Sub:
-				pill(c, fmt.Sprintf("Sub of #%d", task.From), p.muted)
-			case task.ReadOnly:
-				pill(c, "Read-only", p.muted)
-			case task.Schedule != 0:
-				pill(c, "Scheduled", p.muted)
+			if task == nil {
+				ui.Icon(c, iconEye).Size(12, 12).TextColor(p.muted).Tooltip("Started outside the board: watched read-only")
+				return
+			}
+			if badge != "" {
+				pill(c, badge, color).Padding(3, 5).Shrink(1).MinWidth(0).MaxLines(1)
 			}
 			if task.Unread {
 				ui.Box(c).Size(7, 7).Radius(4).Background(p.amber).Tooltip("Waiting for you: ⌘J opens the next")
 			}
 			ui.Text(c, fmt.Sprintf("#%d", task.ID)).FontSize(11).Font("monospace").TextColor(p.muted)
 		})
-		ui.Text(c, task.Title).FontSize(13).FontWeight(600).Wrap().MaxLines(2)
-		if task.Note != "" && started(task) {
-			ui.Text(c, "◆ "+task.Note).FontSize(11.5).TextColor(p.brand).MaxLines(2).Wrap()
+		ui.Text(c, title).FontSize(13).FontWeight(600).Wrap().MaxLines(2)
+		if note != "" {
+			ui.Text(c, note).FontSize(11.5).TextColor(color).Wrap().MaxLines(lines)
 		}
-		meta := filepath.Base(task.Dir)
-		if !task.Since.IsZero() {
-			meta = ago(c.Now(), task.Since) + " · " + meta
+		meta := filepath.Base(dir) + usage
+		if age := cardTime(c.Now(), i); age != "" {
+			meta = age + " · " + meta
 		}
-		if u := task.spent(); u.total() > 0 {
-			meta += " · " + tokens(u.total()) + " tok" + cost(u.CostUSD)
-		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Height(24).Shrink(0).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, meta).FontSize(11).Font("monospace").TextColor(p.muted).MaxLines(1).Shrink(1).MinWidth(0)
-			if ch := task.Changes; ch.Files > 0 {
-				diffStat(c, p, ch.Added, ch.Deleted)
+			if task != nil && task.Changes.Files > 0 {
+				diffStat(c, p, task.Changes.Added, task.Changes.Deleted)
+			}
+			if e.Hovered() || e.Focused() {
+				cardButtons(c, p, bg, b.actions(i, column), width)
 			}
 		})
-		if task.Err != "" {
-			ui.Text(c, task.Err).FontSize(11).TextColor(p.red).Wrap().MaxLines(2)
-		}
 	})
+	return e
 }
 
-func (b *board) sessionCardView(c *ui.Context, p palette, s *Session) {
-	e := card(ui.Column(c.Key(s.key())).Label(s.Title), p, b.selectedSession == s.key())
-	if !s.Working {
-		e.Drag(s)
+func cardButtons(c *ui.Context, p palette, bg ui.Color, actions []cardAction, width float32) {
+	if len(actions) == 0 {
+		return
 	}
-	if e.Clicked() {
-		b.selected, b.selectedSession = nil, s.key()
+	row := ui.Row(c).Absolute().Right(0).Top(0).Height(24).Gap(4).Padding(0, 0, 0, 3).Background(bg)
+	if width < 190 {
+		row.Left(0).Justify(ui.End)
 	}
-	e.Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			agentLabel(c, p, s.Agent, s.Working)
-			ui.Box(c).Grow(1)
-			ui.Text(c, ago(c.Now(), s.Updated)).FontSize(11).TextColor(p.muted).MaxLines(1).FontFeatures("tnum")
-		})
-		ui.Text(c, s.Title).FontSize(13).FontWeight(600).Wrap().MaxLines(2)
-		ui.Row(c).Gap(5).AlignItems(ui.Center).Tooltip("Started outside the board: watched read-only").Children(func() {
-			ui.Icon(c, iconEye).Size(11, 11).TextColor(p.muted)
-			meta := filepath.Base(s.Dir)
-			if s.Tokens > 0 { // Antigravity records none
-				meta += " · " + tokens(s.Tokens) + " tok"
+	row.Children(func() {
+		for _, a := range actions {
+			label, kind := a.label, primary
+			if label == "Stop" || label == "Cancel" || label == "Dismiss" {
+				kind = secondary
 			}
-			ui.Text(c, meta).FontSize(11).Font("monospace").TextColor(p.muted).MaxLines(1).Shrink(1).MinWidth(0)
-		})
-		if s.Failed != "" {
-			ui.Text(c, s.Failed).FontSize(11).TextColor(p.red)
+			var icon *ui.SVG
+			if label == "Continue on the board" && width < 300 {
+				label = "Continue"
+				if len(actions) > 1 && width < 212 {
+					label, icon = "", iconArrow
+				}
+			}
+			btn := button(c, p, a.label, label, icon, kind).Height(24).Padding(0, 6).Label(a.label).Tooltip(a.label)
+			// Keep the press here: otherwise moving it starts a drag of the card.
+			btn.PointerPosition()
+			if btn.Clicked() {
+				a.run()
+			}
 		}
 	})
 }
@@ -798,8 +980,8 @@ func detailHeader(c *ui.Context, p palette, agent, model string, s Status, label
 	})
 }
 
-func pill(c *ui.Context, text string, color ui.Color) {
-	ui.Text(c, text).FontSize(11).FontWeight(600).TextColor(color).Background(color.Alpha(0.14)).Padding(3, 9).Radius(999)
+func pill(c *ui.Context, text string, color ui.Color) ui.Element {
+	return ui.Text(c, text).FontSize(11).FontWeight(600).TextColor(color).Background(color.Alpha(0.14)).Padding(3, 9).Radius(999)
 }
 
 func stat(c *ui.Context, p palette, label, value string) {
@@ -891,26 +1073,20 @@ func (b *board) detailView(c *ui.Context, p palette, task *Task) {
 				}
 				return
 			}
-			dir := task.Dir
-			if task.WS != nil {
-				dir = task.WS.Dir()
-			}
 			ui.Box(c).Grow(1)
 			for _, o := range []struct {
 				key, app string
 				icon     *ui.SVG
 			}{{"open-editor", editorApp(), iconCode}, {"open-terminal", terminalApp(), iconTerminal}} {
-				if button(c, p, o.key, "", o.icon, ghost).Label("Open in " + o.app).Tooltip("Open " + dir + " in " + o.app).Clicked() {
-					if err := openIn(o.app, dir); err != nil {
-						task.addLog("✗ opening it in " + o.app + ": " + err.Error())
-					}
+				if button(c, p, o.key, "", o.icon, ghost).Label("Open in " + o.app).Tooltip("Open " + task.workDir() + " in " + o.app).Clicked() {
+					b.openFolder(task, o.app)
 				}
 			}
 		})
 		if ws := task.WS; ws != nil {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				branchLine(c, p, task)
-				if ws.Base == "" || task.Merged || task.Changes.Files == 0 || started(task) {
+				if !canPublish(task) {
 					return
 				}
 				ui.Box(c).Grow(1)
@@ -921,7 +1097,7 @@ func (b *board) detailView(c *ui.Context, p palette, task *Task) {
 				if task.pushing {
 					label = "Pushing…"
 				}
-				if buttonIf(c, p, "publish", label, iconPR, ghost, task.pushing).Tooltip(tip).Clicked() {
+				if buttonIf(c, p, "publish", label, iconPR, ghost, task.workspaceBusy()).Tooltip(tip).Clicked() {
 					b.publish(task)
 				}
 			})
@@ -953,7 +1129,7 @@ func (b *board) detailView(c *ui.Context, p palette, task *Task) {
 				}
 				return
 			}
-			if task.Status == Confirm && len(task.Plans) > 0 {
+			if task.Status == Confirm && task.Question == nil && len(task.Plans) > 0 {
 				if button(c, p, "confirm", "Confirm plan", iconPlay, primary).Tooltip("Build it: the agent implements the plan in the same conversation").Clicked() {
 					b.confirm(task)
 				}
@@ -965,12 +1141,12 @@ func (b *board) detailView(c *ui.Context, p palette, task *Task) {
 			} else if button(c, p, "start-over", "Start over", iconPlay, secondary).Tooltip("Run the task again in a new conversation, on a new branch").Clicked() {
 				b.start(task)
 			}
-			if ws := task.WS; ws != nil && ws.Base != "" && !task.Merged && task.Changes.Files > 0 && (task.Status == Review || task.Status == Done) {
+			if ws := task.WS; canMerge(task) {
 				label := "Merge into " + ws.Base
 				if task.merging {
 					label = "Merging…"
 				}
-				if buttonIf(c, p, "merge", label, iconMerge, primary, task.merging).Tooltip("Merge " + ws.Branch + " into " + ws.Base + " in " + ws.Repo).Clicked() {
+				if buttonIf(c, p, "merge", label, iconMerge, primary, task.workspaceBusy()).Tooltip("Merge " + ws.Branch + " into " + ws.Base + " in " + ws.Repo).Clicked() {
 					b.merge(task)
 				}
 			}

@@ -154,6 +154,12 @@ func clickBoard(t *testing.T, tt *ui.Tester, label string) {
 	}
 }
 
+func typeBoardKeys(tt *ui.Tester) {
+	for i, key := range []ui.Key{ui.KeyJ, ui.KeyK, ui.KeyH, ui.KeyL, ui.KeySlash} {
+		tt.TypeKey(0, key, string("jkhl/"[i]))
+	}
+}
+
 func TestSearchView(t *testing.T) {
 	b := newBoard("")
 	b.Tasks = []*Task{
@@ -167,8 +173,8 @@ func TestSearchView(t *testing.T) {
 	if !tt.Focused("Search") || !tt.HasText("Fix login") || tt.HasText("Other") || !tt.HasText("1 hidden by filters") {
 		t.Fatalf("search: %q", tt.Texts())
 	}
-	tt.TypeKey(0, ui.KeySlash, "/")
-	if b.search != "LOGIN/" {
+	typeBoardKeys(tt)
+	if b.search != "LOGINjkhl/" {
 		t.Errorf("slash in search: %q", b.search)
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -204,24 +210,25 @@ func TestSearchView(t *testing.T) {
 func TestSlashWhileTyping(t *testing.T) {
 	b := newBoard("")
 	b.composing = true
+	b.Tasks = []*Task{{ID: 1, Title: "Target", Status: Todo}}
 	tt := ui.NewTester(b.view, 1440, 880)
 	clickBoard(t, tt, "Prompt")
-	tt.TypeKey(0, ui.KeySlash, "/")
-	if b.prompt != "/" || tt.Focused("Search") {
+	typeBoardKeys(tt)
+	if b.prompt != "jkhl/" || tt.Focused("Search") {
 		t.Errorf("prompt: %q", b.prompt)
 	}
 	b.composing, b.quickAdding = false, true
 	tt.Frame()
-	tt.TypeKey(0, ui.KeySlash, "/")
-	if b.quick != "/" || tt.Focused("Search") {
+	typeBoardKeys(tt)
+	if b.quick != "jkhl/" || tt.Focused("Search") {
 		t.Errorf("quick add: %q", b.quick)
 	}
 	b.quickAdding = false
 	b.selected = &Task{Status: Review, SessionRef: "s", Agent: "claude"}
 	tt.Frame()
 	clickBoard(t, tt, "Reply")
-	tt.TypeKey(0, ui.KeySlash, "/")
-	if b.selected.draft != "/" || tt.Focused("Search") {
+	typeBoardKeys(tt)
+	if b.selected.draft != "jkhl/" || tt.Focused("Search") {
 		t.Errorf("reply: %q", b.selected.draft)
 	}
 }
@@ -230,6 +237,7 @@ func TestSlashInDiff(t *testing.T) {
 	b, _ := boardWith(t)
 	repo := testRepo(t)
 	b.selected = &Task{ID: 1, Status: Review, WS: &Workspace{Worktree: repo, BaseSHA: gitT(t, repo, "rev-parse", "HEAD")}}
+	b.Tasks = []*Task{b.selected}
 	b.tab = "Changes"
 	state := &editor.DiffState{Old: editor.NewBuffer("a"), New: editor.NewBuffer("b"), Layout: editor.DiffUnified, Editable: true}
 	b.diff = &diffPane{task: b.selected, path: "app/main.go", files: []fileChange{{Path: "app/main.go"}}, state: state, saved: state.New.Version()}
@@ -238,8 +246,14 @@ func TestSlashInDiff(t *testing.T) {
 		c.Resolve(b.diffFocus).Label("Diff editor")
 	}, 1440, 880)
 	clickBoard(t, tt, "Diff editor")
-	tt.TypeKey(0, ui.KeySlash, "/")
-	if !strings.Contains(state.New.String(), "/") || tt.Focused("Search") {
+	for _, key := range []ui.Key{ui.KeyJ, ui.KeyK, ui.KeyH, ui.KeyL, ui.KeySlash} {
+		tt.Key(0, key)
+		if tt.Focused("Search") {
+			t.Fatal("search stole focus from diff")
+		}
+	}
+	tt.Type("jkhl/")
+	if !strings.Contains(state.New.String(), "jkhl/") || tt.Focused("Search") {
 		t.Fatalf("slash in diff: %q, search focused: %v", state.New.String(), tt.Focused("Search"))
 	}
 	(<-queue)() // the edit was saved in the scratch repository
@@ -256,10 +270,10 @@ func TestDoneView(t *testing.T) {
 	}
 	clickBoard(t, tt, "Done window")
 	clickBoard(t, tt, "24h")
-	if tt.HasText("Earlier") || !tt.HasText("1 older") || newBoard(path).DoneWindow != "24h" {
+	if tt.HasText("Earlier") || !tt.HasText("Show 1 older") || newBoard(path).DoneWindow != "24h" {
 		t.Fatalf("24h: %q", tt.Texts())
 	}
-	clickBoard(t, tt, "1 older")
+	clickBoard(t, tt, "Show 1 older")
 	if !tt.HasText("Earlier") || newBoard(path).DoneWindow != "All" {
 		t.Fatal("older did not switch to All")
 	}

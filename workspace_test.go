@@ -183,11 +183,12 @@ func TestBoardWorktree(t *testing.T) {
 		t.Errorf("the reply's commit: %+v", task.WS)
 	}
 
+	task.Unread = true
 	b.merge(task)
 	for task.merging {
 		(<-queue)()
 	}
-	if !task.Merged || task.Status != Done || task.Err != "" {
+	if !task.Merged || task.Status != Done || task.Err != "" || task.Unread {
 		t.Fatalf("after merging: %+v", task)
 	}
 	if got, _ := os.ReadFile(filepath.Join(repo, "NOTES.md")); string(got) != "turn two\n" {

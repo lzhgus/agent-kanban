@@ -191,8 +191,10 @@ type board struct {
 	// Schedules file tasks on a timetable (schedule.go).
 	Schedules      []*Schedule
 	NextScheduleID int
-	DoneWindow     string `json:",omitempty"`
+	DoneWindow     string          `json:",omitempty"`
+	Collapsed      map[Status]bool `json:",omitempty"`
 
+	searchFocus     bool
 	search          string
 	more            map[Status]int // extra cards shown in each column
 	diffFocus       ui.Handle
@@ -307,6 +309,25 @@ func (b *board) save() {
 
 func (b *board) setDoneWindow(window string) {
 	b.DoneWindow = window
+	b.saveAfterFrame()
+}
+
+func (b *board) setCollapsed(s Status, collapsed bool) {
+	if collapsed {
+		if b.Collapsed == nil {
+			b.Collapsed = make(map[Status]bool)
+		}
+		b.Collapsed[s] = true
+		if s == Todo {
+			b.quickAdding = false
+		}
+	} else {
+		delete(b.Collapsed, s)
+	}
+	b.saveAfterFrame()
+}
+
+func (b *board) saveAfterFrame() {
 	if b.update != nil {
 		b.update(b.save) // after the frame, on the board's main thread
 	} else {
@@ -840,10 +861,22 @@ func (b *board) shared(t *Task) bool {
 	return false
 }
 
+func (t *Task) workspaceBusy() bool {
+	return t.merging || t.pushing || t.undoing
+}
+
+func canPublish(t *Task) bool {
+	return t.WS != nil && t.WS.Base != "" && !t.Merged && t.Changes.Files > 0 && !started(t)
+}
+
+func canMerge(t *Task) bool {
+	return canPublish(t) && (t.Status == Review || t.Status == Done)
+}
+
 // merge merges the task's branch into its base in your checkout, and marks
 // the task done.
 func (b *board) merge(t *Task) {
-	if t.WS == nil || t.merging || t.undoing || started(t) {
+	if !canMerge(t) || t.workspaceBusy() {
 		return
 	}
 	t.merging = true
@@ -856,7 +889,7 @@ func (b *board) merge(t *Task) {
 				t.Err = "merge: " + err.Error()
 				t.addLog("✗ " + t.Err)
 			} else {
-				t.Status, t.Err, t.Merged = Done, "", true
+				t.Status, t.Err, t.Merged, t.Unread = Done, "", true, false
 				t.addLog("── merged " + ws.Branch + " into " + ws.Base)
 			}
 			b.save()
@@ -868,7 +901,7 @@ func (b *board) merge(t *Task) {
 // updates the one open, and shows it in your browser. Its description is
 // what you asked for and the agent's last report.
 func (b *board) publish(t *Task) {
-	if t.WS == nil || t.pushing || t.merging || t.undoing || started(t) {
+	if !canPublish(t) || t.workspaceBusy() {
 		return
 	}
 	t.pushing = true
@@ -1123,6 +1156,15 @@ func (b *board) undo(t *Task) {
 // board: a reply resumes it, in its folder, where its work is. The watcher
 // leaves it to the task from then on.
 func (b *board) takeOver(s *Session) *Task {
+	t := b.adoptSession(s)
+	if t != nil {
+		b.open(t)
+	}
+	return t
+}
+
+// From a card, keep the current detail pane unless it was this session.
+func (b *board) adoptSession(s *Session) *Task {
 	if s.Agent != "claude" || s.Working || s.ID == "" {
 		return nil
 	}
@@ -1135,7 +1177,9 @@ func (b *board) takeOver(s *Session) *Task {
 	}
 	b.Tasks = append(b.Tasks, t)
 	b.sessions = slices.DeleteFunc(b.sessions, func(x *Session) bool { return x == s })
-	b.open(t)
+	if b.selectedSession == s.key() {
+		b.selectedSession = ""
+	}
 	b.save()
 	return t
 }
@@ -1181,6 +1225,9 @@ func (b *board) move(t *Task, to Status) {
 		return
 	}
 	t.Status = to
+	if to == Done {
+		t.Unread = false
+	}
 	b.save()
 }
 
@@ -1303,6 +1350,9 @@ var trayIcon []byte
 
 func main() {
 	useShellPath()
+	// Resolve the installed apps before the first frame needs their names.
+	editorApp()
+	terminalApp()
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		log.Fatal(err)
