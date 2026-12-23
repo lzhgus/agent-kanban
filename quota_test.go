@@ -72,14 +72,13 @@ func TestCodexQuota(t *testing.T) {
 }
 
 func TestUntil(t *testing.T) {
-	now := time.Now()
-	// Each a little inside its bucket: the clock runs on before until reads it.
+	now := time.Unix(1700000000, 0)
 	for d, want := range map[time.Duration]string{-time.Minute: "now", 30*time.Minute + 30*time.Second: "31m", 5*time.Hour + time.Minute: "5h", 50*time.Hour + 30*time.Minute: "2d2h", 48*time.Hour + time.Minute: "2d"} {
-		if got := until(now.Add(d)); got != want {
+		if got := until(now, now.Add(d)); got != want {
 			t.Errorf("%v: %q, want %q", d, got, want)
 		}
 	}
-	if until(time.Time{}) != "" {
+	if until(now, time.Time{}) != "" {
 		t.Error("an unknown reset shows")
 	}
 }

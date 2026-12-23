@@ -263,7 +263,7 @@ func (b *board) terminalRow(c *ui.Context, p palette) {
 		return
 	}
 	label := "Copy the command"
-	if time.Since(b.copied) < 3*time.Second {
+	if c.Now().Sub(b.copied) < 3*time.Second {
 		label = "Copied: paste it in a terminal"
 	}
 	row := ui.ButtonBase(c.Key("terminal")).Label("Use the board from your terminal").FillWidth().Padding(7, 8).Radius(controlRadius).Column().Gap(2).AlignItems(ui.Stretch).Cursor(ui.CursorPointer).
@@ -273,7 +273,7 @@ func (b *board) terminalRow(c *ui.Context, p palette) {
 	}
 	if row.Clicked() && b.copyText != nil {
 		b.copyText(terminalCommand(b.outsideURL))
-		b.copied = time.Now()
+		b.copied = c.Now()
 	}
 	row.Children(func() {
 		ui.Text(c, "Use from your terminal").FontSize(12.5).FontWeight(500)
@@ -372,81 +372,109 @@ func quotaView(c *ui.Context, p palette, q *Quota) {
 					ui.Box(c).Width(64 * float32(w.Used) / 100).Height(4).Radius(2).Background(color)
 				})
 				ui.Text(c, fmt.Sprintf("%.0f%%", w.Used)).FontSize(10.5).Font("monospace").FontFeatures("tnum").Width(30)
-				ui.Text(c, until(w.ResetsAt)).FontSize(10.5).TextColor(p.muted).MaxLines(1)
+				ui.Text(c, until(c.Now(), w.ResetsAt)).FontSize(10.5).TextColor(p.muted).MaxLines(1)
 			})
 		}
-		if age := time.Since(q.At); age > time.Hour {
-			ui.Text(c, "as of "+ago(q.At)+" ago").FontSize(10).TextColor(p.muted)
+		if age := c.Now().Sub(q.At); age > time.Hour {
+			ui.Text(c, "as of "+ago(c.Now(), q.At)+" ago").FontSize(10).TextColor(p.muted)
 		}
 	})
 }
 
 // ── board ───────────────────────────────────────────────────────────────────
 
-func (b *board) visible(agent string) bool { return b.filter == "" || b.filter == agent }
-
 func (b *board) boardPane(c *ui.Context, p palette) {
 	pane(ui.Column(c).Grow(1).MinWidth(0), p).Children(func() {
-		running, queued, waiting := 0, 0, 0
-		for _, t := range b.Tasks {
-			switch {
-			case !b.visible(t.Agent):
-			case t.Status == Running:
-				running++
-			case t.Status == Queued:
-				queued++
-			case t.Status == Review || t.Status == Confirm:
-				waiting++
-			}
-		}
-		for _, s := range b.sessions {
-			switch st := b.sessionStatus(s); {
-			case !b.visible(s.Agent):
-			case st == Running:
-				running++
-			case st == Review:
-				waiting++
-			}
-		}
-		title := "All agents"
-		if b.filter != "" {
-			title = b.filter
-		}
-		ui.Row(c).Height(titleBarHeight).Shrink(0).Padding(0, 16).Gap(10).AlignItems(ui.Center).DragWindow().Children(func() {
-			ui.Text(c, title).FontSize(15).Bold()
-			summary := fmt.Sprintf("%d running", running)
-			if queued > 0 {
-				summary += fmt.Sprintf(" · %d queued", queued)
-			}
-			ui.Text(c, summary+fmt.Sprintf(" · %d need you", waiting)).FontSize(12).TextColor(p.muted)
-		})
-		if b.composing {
-			b.composerView(c, p)
-		}
-		type col struct {
-			status   Status
-			tasks    []*Task
-			sessions []*Session
-		}
-		var cols []col
+		var cols []column
 		for _, s := range columns {
-			if tasks, sessions := b.items(s); s != Failed || len(tasks)+len(sessions) > 0 { // Failed only when something failed
-				cols = append(cols, col{s, tasks, sessions})
+			col := b.items(s, c.Now())
+			if s != Failed || len(col.items)+col.hidden > 0 {
+				cols = append(cols, col)
 			}
 		}
-		// The columns share the pane's width, down to a minimum; past it,
-		// as beside a diff, they scroll sideways.
 		w, _ := c.Size()
-		avail := w - sidebarWidth - 8 - 24 - float32(10*(len(cols)-1))
+		avail := w - sidebarWidth - 8
 		if b.selected != nil || b.selectedSession != "" {
 			avail -= b.detailWidth() + 8
 		}
-		width := max(150, avail/float32(len(cols)))
+		if avail < 348 { // a wide diff can leave less than the compact header needs
+			ui.ScrollHorizontal(c).Height(titleBarHeight).Shrink(0).Children(func() {
+				b.boardHeader(c, p, cols, 348)
+			})
+		} else {
+			b.boardHeader(c, p, cols, avail)
+		}
+		if b.composing {
+			b.composerView(c, p)
+		}
+		// The columns share the pane's width, down to a minimum; past it,
+		// as beside a diff, they scroll sideways.
+		space := avail - 24 - float32(10*(len(cols)-1))
+		todoWidth := max(224, space/float32(len(cols))) // room for quick add and Auto
+		width := max(150, (space-todoWidth)/float32(len(cols)-1))
 		ui.ScrollHorizontal(c.Key("columns")).Grow(1).MinHeight(0).Gap(10).Padding(4, 12, 12, 12).AlignItems(ui.Stretch).Children(func() {
-			for _, k := range cols {
-				b.columnView(c, p, k.status, k.tasks, k.sessions, width)
+			for _, col := range cols {
+				w := width
+				if col.status == Todo {
+					w = todoWidth
+				}
+				b.columnView(c, p, col, w)
 			}
 		})
+	})
+}
+
+func (b *board) boardHeader(c *ui.Context, p palette, cols []column, width float32) {
+	title := "All agents"
+	if b.filter != "" {
+		title = b.filter
+	}
+	ui.Row(c).Width(width).Height(titleBarHeight).Shrink(0).Padding(0, 10).Gap(6).AlignItems(ui.Center).DragWindow().Children(func() {
+		heading := ui.Text(c, title).Label("Board title").FontSize(15).Bold().Shrink(0)
+		if width >= 740 {
+			ui.Text(c, boardSummary(cols)).FontSize(12).TextColor(p.muted).MaxLines(1)
+		}
+		ui.Box(c).Grow(1)
+		search := ui.TextInput(c.Key("search"), &b.search).Label("Search").Placeholder("Search").Tooltip("Search (⌘F or /)").
+			Height(30).Width(210).Shrink(1).MinWidth(0).FontSize(12.5)
+		// Text inputs take printable keys before window shortcuts. The diff
+		// handles its own text, so leave its keys to it explicitly.
+		if c.Shortcut(ui.Cmd, ui.KeyF) || !b.diffFocus.FocusWithin(c) && c.Shortcut(0, ui.KeySlash) {
+			search.Focus().ScrollIntoView()
+		}
+		if search.Shortcut(0, ui.KeyEscape) {
+			b.search = ""
+			heading.Focus()
+		}
+		b.projectMenu(c, p, width)
+		if b.filtered() && button(c, p, "clear", "Clear", nil, ghost).Padding(0, 5).Shrink(0).Clicked() {
+			b.clearFilters()
+		}
+	})
+}
+
+func (b *board) projectMenu(c *ui.Context, p palette, width float32) {
+	choices := b.projects()
+	name := "All projects"
+	if b.project != "" {
+		name = filepath.Base(b.project)
+		for _, choice := range choices {
+			if choice.dir == b.project {
+				name = choice.name
+				break
+			}
+		}
+	}
+	button(c, p, "project", name, iconFolder, secondary).Label("Project").Tooltip(b.project).
+		Padding(0, 7).MaxWidth(min(160, width*0.30)).Shrink(0).PopoverMenuButton(func(m *ui.Menu) {
+		if m.Item("All projects").Radio(b.project == "").Chosen() {
+			b.project = ""
+		}
+		for _, choice := range choices {
+			if m.Item(choice.label()).Radio(b.project == choice.dir).Chosen() {
+				b.project = choice.dir
+			}
+		}
 	})
 }
 
@@ -481,7 +509,7 @@ func (b *board) composerView(c *ui.Context, p palette) {
 				if b.repeat != once {
 					_, _, ok := parseAt(b.at)
 					if buttonIf(c, p, "schedule", "Schedule", iconRepeat, primary, empty || !ok).Clicked() {
-						b.schedule(time.Now())
+						b.schedule(c.Now())
 						b.composing = false
 					}
 					return
@@ -500,23 +528,8 @@ func (b *board) composerView(c *ui.Context, p palette) {
 	})
 }
 
-// items returns what a column shows, under the agent filter.
-func (b *board) items(s Status) (tasks []*Task, sessions []*Session) {
-	for _, t := range b.Tasks {
-		// A plan waits with the work that does; a queued turn with the running.
-		if (t.Status == s || s == Review && t.Status == Confirm || s == Running && t.Status == Queued) && b.visible(t.Agent) {
-			tasks = append(tasks, t)
-		}
-	}
-	for _, sess := range b.sessions {
-		if b.sessionStatus(sess) == s && b.visible(sess.Agent) {
-			sessions = append(sessions, sess)
-		}
-	}
-	return tasks, sessions
-}
-
-func (b *board) columnView(c *ui.Context, p palette, s Status, tasks []*Task, sessions []*Session, width float32) {
+func (b *board) columnView(c *ui.Context, p palette, list column, width float32) {
+	s := list.status
 	col := ui.Column(c.Key(s)).Width(width).Shrink(0).Padding(10, 8, 8, 8).Gap(8).Radius(10).Background(p.column)
 	// A column takes tasks and sessions both: one Drop of any, as an
 	// element takes the type of its last Drop or DragOver only.
@@ -525,7 +538,7 @@ func (b *board) columnView(c *ui.Context, p palette, s Status, tasks []*Task, se
 	case *Task:
 		over = v.Status != s
 	case *Session:
-		over = (s == Done || s == Review) && b.sessionStatus(v) != s
+		over = (s == Done || s == Review) && b.sessionStatusAt(v, c.Now()) != s
 	}
 	if over {
 		col.Background(p.lime.Alpha(0.16)).Border(1, p.brand.Alpha(0.5)).BorderStyle(ui.BorderDashed)
@@ -543,22 +556,42 @@ func (b *board) columnView(c *ui.Context, p palette, s Status, tasks []*Task, se
 		ui.Row(c).Gap(7).AlignItems(ui.Center).Padding(0, 4, 2, 4).Tooltip(statusHint[s]).Children(func() {
 			statusDot(c, p.status(s), false)
 			ui.Text(c, string(s)).FontSize(12.5).Bold().MaxLines(1).Shrink(0)
-			ui.Text(c, fmt.Sprint(len(tasks)+len(sessions))).FontSize(11.5).TextColor(p.muted).FontFeatures("tnum").Shrink(0)
+			ui.Text(c, fmt.Sprint(len(list.items))).FontSize(11.5).TextColor(p.muted).FontFeatures("tnum").Shrink(0)
 			if s == Todo {
 				b.todoControls(c, p)
+			} else if s == Done {
+				ui.Box(c).Grow(1)
+				button(c, p, "window", b.DoneWindow+" ▾", nil, ghost).Label("Done window").Padding(0, 4).PopoverMenuButton(func(m *ui.Menu) {
+					for _, window := range []string{"24h", "7d", "All"} {
+						if m.Item(window).Radio(b.DoneWindow == window).Chosen() {
+							b.setDoneWindow(window)
+						}
+					}
+				})
 			}
 		})
 		ui.Scroll(c).Grow(1).Gap(8).Padding(2).Children(func() {
 			if s == Todo && b.quickAdding {
 				b.quickAddView(c, p)
 			}
-			for _, t := range tasks {
-				b.cardView(c, p, t)
+			n := min(len(list.items), pageSize+b.more[s])
+			for _, i := range list.items[:n] {
+				if i.task != nil {
+					b.cardView(c, p, i.task)
+				} else {
+					b.sessionCardView(c, p, i.session)
+				}
 			}
-			for _, sess := range sessions {
-				b.sessionCardView(c, p, sess)
+			if n < len(list.items) && button(c, p, "more", "Show more", nil, ghost).Clicked() {
+				b.more[s] += pageSize
 			}
-			if len(tasks)+len(sessions) == 0 && !(s == Todo && b.quickAdding) {
+			if list.older > 0 && button(c, p, "older", fmt.Sprintf("%d older", list.older), nil, ghost).Clicked() {
+				b.setDoneWindow("All")
+			}
+			if list.hidden > 0 {
+				ui.Textf(c, "%d hidden by filters", list.hidden).FontSize(11.5).TextColor(p.muted).Wrap().Padding(4)
+			}
+			if n+list.hidden+list.older == 0 && !(s == Todo && b.quickAdding) {
 				empty := "Nothing here"
 				if s == Todo {
 					empty = "Double-click to add a task"
@@ -698,6 +731,9 @@ func (b *board) cardView(c *ui.Context, p palette, task *Task) {
 			ui.Text(c, "◆ "+task.Note).FontSize(11.5).TextColor(p.brand).MaxLines(2).Wrap()
 		}
 		meta := filepath.Base(task.Dir)
+		if !task.Since.IsZero() {
+			meta = ago(c.Now(), task.Since) + " · " + meta
+		}
 		if u := task.spent(); u.total() > 0 {
 			meta += " · " + tokens(u.total()) + " tok" + cost(u.CostUSD)
 		}
@@ -725,7 +761,7 @@ func (b *board) sessionCardView(c *ui.Context, p palette, s *Session) {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			agentLabel(c, p, s.Agent, s.Working)
 			ui.Box(c).Grow(1)
-			ui.Text(c, ago(s.Updated)).FontSize(11).TextColor(p.muted).MaxLines(1).FontFeatures("tnum")
+			ui.Text(c, ago(c.Now(), s.Updated)).FontSize(11).TextColor(p.muted).MaxLines(1).FontFeatures("tnum")
 		})
 		ui.Text(c, s.Title).FontSize(13).FontWeight(600).Wrap().MaxLines(2)
 		ui.Row(c).Gap(5).AlignItems(ui.Center).Tooltip("Started outside the board: watched read-only").Children(func() {
@@ -979,13 +1015,13 @@ func (b *board) detailView(c *ui.Context, p palette, task *Task) {
 
 func (b *board) sessionDetailView(c *ui.Context, p palette, s *Session) {
 	detailPane(c, p, "session-"+s.key(), detailWidth, func() {
-		st := b.sessionStatus(s)
+		st := b.sessionStatusAt(s, c.Now())
 		label := map[Status]string{Running: "Working", Review: "Needs you", Done: "Done", Failed: "Failed"}[st]
 		detailHeader(c, p, s.Agent, s.Model, st, label, func() { b.selectedSession = "" })
 		ui.Text(c, s.Title).FontSize(17).Bold().Wrap()
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconEye).Size(12, 12).TextColor(p.muted)
-			ui.Text(c, "Outside the board · read-only · last active "+ago(s.Updated)).FontSize(11.5).TextColor(p.muted)
+			ui.Text(c, "Outside the board · read-only · last active "+ago(c.Now(), s.Updated)).FontSize(11.5).TextColor(p.muted)
 		})
 		pathLine(c, p, s.Dir)
 		u := s.Usage
@@ -1113,8 +1149,8 @@ func cost(usd float64) string {
 }
 
 // ago is a short age: now, 9m, 23h, 2d.
-func ago(t time.Time) string {
-	d := time.Since(t)
+func ago(now, t time.Time) string {
+	d := now.Sub(t)
 	switch {
 	case d < time.Minute:
 		return "now"
@@ -1410,7 +1446,7 @@ func (b *board) changesView(c *ui.Context, p palette, t *Task) {
 				// Revert on a change puts its old lines back, on the branch
 				// too; Keep only hides it.
 				d.state.HunkActions = t.Status != Running && t.rev == nil && !t.merging && !t.undoing
-				editor.DiffView(c.Key("diff-"+d.path), d.state).Grow(1).FillWidth()
+				editor.DiffView(c.Key("diff-"+d.path), d.state).Bind(&b.diffFocus).Grow(1).FillWidth()
 				if v := d.state.New.Version(); v != d.saved {
 					d.saved = v
 					b.restore(t, d)

@@ -440,8 +440,8 @@ func readCodexQuota(context.Context) (*Quota, error) {
 }
 
 // until is a reset countdown: 42m, 3h, 2d5h.
-func until(t time.Time) string {
-	d := time.Until(t)
+func until(now, t time.Time) string {
+	d := t.Sub(now)
 	switch {
 	case t.IsZero():
 		return ""
