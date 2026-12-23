@@ -14,7 +14,7 @@ func (b *board) actions(i boardItem, column Status) []cardAction {
 		actions = append(actions, cardAction{label, run})
 	}
 	if t := i.task; t != nil {
-		if t.Question != nil {
+		if pendingQuestion(t) {
 			return nil // open the task to answer
 		}
 		switch t.Status {
@@ -33,7 +33,7 @@ func (b *board) actions(i boardItem, column Status) []cardAction {
 		}
 	} else if s := i.session; !s.Working {
 		if s.Agent == "claude" && s.ID != "" {
-			add("Continue on the board", func() { b.adoptSession(s) })
+			add("Continue on the board", func() { b.takeOver(s) })
 		}
 		if column != Done {
 			add("Dismiss", func() { b.moveSession(s, Done) })

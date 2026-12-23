@@ -44,7 +44,7 @@ type boardItem struct {
 
 // Running tasks and blocked reviews lead their columns, oldest first.
 func (i boardItem) oldestFirst(s Status) bool {
-	return i.task != nil && (s == Running || s == Review && (i.task.Status == Confirm || i.task.Question != nil))
+	return i.task != nil && (s == Running || s == Review && (i.task.Status == Confirm || pendingQuestion(i.task)))
 }
 
 func (i boardItem) matches(words []string) bool {

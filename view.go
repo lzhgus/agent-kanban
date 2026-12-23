@@ -796,7 +796,7 @@ func cardTime(now time.Time, i boardItem) string {
 			}
 			return fmt.Sprintf("%dm %02ds", d/60, d%60)
 		}
-		if t.Status == Confirm || t.Question != nil {
+		if t.Status == Confirm || pendingQuestion(t) {
 			return "waiting " + ago(now, i.at)
 		}
 	}
@@ -808,7 +808,7 @@ func cardBadge(task *Task, p palette) (string, ui.Color) {
 		return "", p.muted
 	}
 	switch {
-	case task.Question != nil && !started(task):
+	case pendingQuestion(task):
 		return "Question", p.amber
 	case task.Status == Queued:
 		return "Queued", p.muted
@@ -846,11 +846,9 @@ func (b *board) cardView(c *ui.Context, p palette, i boardItem, column Status, w
 		switch {
 		case working && task.Note != "":
 			note, color = "◆ "+task.Note, p.brand
-		case task.Question != nil:
+		case pendingQuestion(task):
 			note, color = task.Question.Text, p.amber
-		case task.Status == Failed:
-			note, color = task.Err, p.red
-		case task.Status == Review:
+		case task.Status == Review && task.Err == "":
 			note, lines = firstLine(task.Result), 1
 		}
 		if u := task.spent(); u.total() > 0 {
@@ -909,6 +907,9 @@ func (b *board) cardView(c *ui.Context, p palette, i boardItem, column Status, w
 			ui.Text(c, fmt.Sprintf("#%d", task.ID)).FontSize(11).Font("monospace").TextColor(p.muted)
 		})
 		ui.Text(c, title).FontSize(13).FontWeight(600).Wrap().MaxLines(2)
+		if task != nil && !working && task.Err != "" {
+			ui.Text(c, task.Err).FontSize(11.5).TextColor(p.red).Wrap().MaxLines(2).Tooltip(task.Err)
+		}
 		if note != "" {
 			ui.Text(c, note).FontSize(11.5).TextColor(color).Wrap().MaxLines(lines)
 		}
@@ -1045,7 +1046,7 @@ func (b *board) detailView(c *ui.Context, p palette, task *Task) {
 	detailPane(c, p, fmt.Sprint("task-", task.ID), b.detailWidth(), func() {
 		label := string(task.Status)
 		switch {
-		case task.Question != nil && !started(task):
+		case pendingQuestion(task):
 			label = "Question"
 		case task.Status == Confirm:
 			label = "Plan ready"
@@ -1129,7 +1130,7 @@ func (b *board) detailView(c *ui.Context, p palette, task *Task) {
 				}
 				return
 			}
-			if task.Status == Confirm && task.Question == nil && len(task.Plans) > 0 {
+			if task.Status == Confirm && len(task.Plans) > 0 {
 				if button(c, p, "confirm", "Confirm plan", iconPlay, primary).Tooltip("Build it: the agent implements the plan in the same conversation").Clicked() {
 					b.confirm(task)
 				}

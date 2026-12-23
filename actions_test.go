@@ -42,6 +42,7 @@ func TestCardActions(t *testing.T) {
 		action         string
 	}{
 		{Todo, false, false, "Run"}, {Running, false, false, "Stop"}, {Queued, false, false, "Cancel"},
+		{Running, false, true, "Stop"}, {Queued, false, true, "Cancel"},
 		{Confirm, true, false, "Confirm plan"}, {Confirm, false, false, ""}, {Confirm, true, true, ""},
 		{Review, false, true, ""}, {Review, false, false, "Mark done"}, {Done, false, false, ""}, {Failed, false, false, ""},
 	} {
@@ -57,6 +58,7 @@ func TestCardActions(t *testing.T) {
 			}
 			if tc.question {
 				task.Question = &Question{Text: "Which database?"}
+				task.Since = time.Unix(1700000000, 0)
 			}
 			tt := ui.NewTester(b.view, 1440, 880)
 			hover(t, tt, task.Title)
@@ -78,8 +80,11 @@ func TestCardActions(t *testing.T) {
 					t.Errorf("unexpected %s", absent)
 				}
 			}
-			if tc.question && !tt.HasText(task.Question.Text) {
-				t.Error("question missing")
+			if tc.question {
+				want := tc.status != Running && tc.status != Queued
+				if tt.HasText(task.Question.Text) != want || tt.HasText("waiting ") != want {
+					t.Errorf("question and waiting time: want %v, got %q", want, tt.Texts())
+				}
 			}
 		})
 	}
@@ -120,13 +125,72 @@ func TestCardSessions(t *testing.T) {
 				t.Error("Dismiss opened or left the session")
 			}
 		}
-		if tc.resume {
-			hover(t, tt, s.Title)
-			clickBoard(t, tt, "Continue on the board")
-			if b.selected != nil || b.selectedSession != "" || len(b.Tasks) != 1 || b.Tasks[0].SessionRef != "s" {
-				t.Error("Continue opened a detail or failed to take over")
+	}
+}
+
+func TestCardContinueOpensTask(t *testing.T) {
+	for _, via := range []string{"button", "menu"} {
+		t.Run(via, func(t *testing.T) {
+			b := newBoard("")
+			s := &Session{ID: "s", Agent: "claude", Title: "Outside", Dir: "/work"}
+			b.sessions = []*Session{s}
+			b.moveSession(s, Review)
+			tt := ui.NewTester(b.view, 1440, 880)
+			if via == "button" {
+				hover(t, tt, s.Title)
+				clickBoard(t, tt, "Continue on the board")
+			} else {
+				choose(t, tt, s.Title, "Continue on the board")
 			}
-		}
+			if len(b.Tasks) != 1 || b.selected != b.Tasks[0] || b.selected.SessionRef != s.ID || b.selectedSession != "" {
+				t.Fatal("Continue did not open the new task")
+			}
+			rectOf(t, tt, "Reply")
+		})
+	}
+}
+
+func TestCardMergeError(t *testing.T) {
+	b := newBoard("")
+	queue := make(chan func(), 1)
+	b.update = func(f func()) { queue <- f }
+	// The checkout is on main, so merging into release will fail.
+	task := &Task{Title: "Work", Agent: "claude", Status: Review, Result: "Finished",
+		WS: &Workspace{Repo: testRepo(t), Base: "release", Branch: "feature"}, Changes: Changes{Files: 1}}
+	b.Tasks = []*Task{task}
+	tt := ui.NewTester(b.view, 1440, 880)
+	choose(t, tt, task.Title, "Merge into release")
+	for task.merging {
+		(<-queue)()
+	}
+	tt.Frame()
+	if b.selected != nil || task.Status != Review || task.Err == "" || !tt.HasText(task.Err) {
+		t.Fatalf("merge error %q missing from review card: %q", task.Err, tt.Texts())
+	}
+	task.Question = &Question{Text: "Which branch?"}
+	tt.Frame()
+	if !tt.HasText(task.Err) || !tt.HasText(task.Question.Text) {
+		t.Fatal("the card must show both the question and the error")
+	}
+	task.Status, task.Question, task.Err = Done, nil, "pull request: push failed"
+	tt.Frame()
+	if !tt.HasText(task.Err) {
+		t.Fatal("missing error on Done card")
+	}
+}
+
+func TestCardQuestionStillAllowsConfirmInDetail(t *testing.T) {
+	b := newBoard("")
+	task := &Task{Title: "Work", Agent: "claude", Status: Confirm, Plans: []string{"Plan"}, Question: &Question{Text: "Which branch?"}, SessionRef: "s"}
+	b.Tasks = []*Task{task}
+	tt := ui.NewTester(b.view, 1440, 880)
+	hover(t, tt, task.Title)
+	if tt.HasText("Confirm plan") {
+		t.Fatal("unexpected Confirm plan on the card")
+	}
+	clickBoard(t, tt, task.Title)
+	if !tt.HasText("Confirm plan") {
+		t.Fatal("missing Confirm plan in detail")
 	}
 }
 

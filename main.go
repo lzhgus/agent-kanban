@@ -583,6 +583,9 @@ type queuedTurn struct {
 // started reports whether a turn just asked for runs or waits to.
 func started(t *Task) bool { return t.Status == Running || t.Status == Queued }
 
+// A question can arrive mid-turn or linger while the answer is queued.
+func pendingQuestion(t *Task) bool { return t.Question != nil && !started(t) }
+
 // dispatch starts queued turns while slots are free, oldest first.
 func (b *board) dispatch() {
 	for len(b.queue) > 0 && len(b.runs) < b.maxRunning() {
@@ -1156,15 +1159,6 @@ func (b *board) undo(t *Task) {
 // board: a reply resumes it, in its folder, where its work is. The watcher
 // leaves it to the task from then on.
 func (b *board) takeOver(s *Session) *Task {
-	t := b.adoptSession(s)
-	if t != nil {
-		b.open(t)
-	}
-	return t
-}
-
-// From a card, keep the current detail pane unless it was this session.
-func (b *board) adoptSession(s *Session) *Task {
 	if s.Agent != "claude" || s.Working || s.ID == "" {
 		return nil
 	}
@@ -1177,9 +1171,7 @@ func (b *board) adoptSession(s *Session) *Task {
 	}
 	b.Tasks = append(b.Tasks, t)
 	b.sessions = slices.DeleteFunc(b.sessions, func(x *Session) bool { return x == s })
-	if b.selectedSession == s.key() {
-		b.selectedSession = ""
-	}
+	b.open(t)
 	b.save()
 	return t
 }
