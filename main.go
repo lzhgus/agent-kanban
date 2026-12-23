@@ -53,7 +53,8 @@ type Task struct {
 	Model    string // empty: the CLI's default
 	Dir      string
 	Status   Status
-	From     int // the task this one was handed off from
+	Since    time.Time `json:",omitzero"` // when it entered this status
+	From     int       // the task this one was handed off from
 	Log      []string
 	Result   string // the agent's final answer
 	Err      string
@@ -114,6 +115,7 @@ type Task struct {
 	// Schedule is the schedule that filed it, if one did.
 	Schedule int
 
+	stamped  Status        // the status Since belongs to
 	resume   bool          // this turn continues SessionRef (the drivers' copy only)
 	readOnly bool          // this turn may read but not write (the drivers' copy only)
 	draft    string        // the reply being written in the detail panel
@@ -189,7 +191,15 @@ type board struct {
 	// Schedules file tasks on a timetable (schedule.go).
 	Schedules      []*Schedule
 	NextScheduleID int
+	DoneWindow     string          `json:",omitempty"`
+	Collapsed      map[Status]bool `json:",omitempty"`
 
+	searchFocus     bool
+	replyFocus      *Task // focus the reply once after taking over a session
+	search          string
+	more            map[Status]int // extra cards shown in each column
+	diffFocus       ui.Handle
+	now             func() time.Time
 	path            string
 	worktrees       string // where tasks' worktrees go
 	selected        *Task
@@ -202,6 +212,7 @@ type board struct {
 	sessions        []*Session        // from the watcher, replaced on each scan
 	selectedSession string            // its key
 	filter          string            // the agent the board shows; "" for all
+	project         string            // one folder, or all
 	composing       bool              // the new-task composer is open
 	quickAdding     bool              // the To Do column's quick add is open
 	quick           string            // its text
@@ -235,7 +246,7 @@ type board struct {
 
 func newBoard(path string) *board {
 	b := &board{path: path, runs: map[int]context.CancelFunc{}, inboxes: map[int]chan string{}, agent: agentNames[0], rounds: roundChoices[0], repeat: once, at: "09:00", quotaKick: make(chan struct{}, 1),
-		worktrees: filepath.Join(filepath.Dir(path), "worktrees")}
+		worktrees: filepath.Join(filepath.Dir(path), "worktrees"), now: time.Now, DoneWindow: "7d", more: make(map[Status]int)}
 	if path == "" {
 		b.worktrees = filepath.Join(os.TempDir(), "agent-kanban-worktrees")
 	}
@@ -248,6 +259,7 @@ func newBoard(path string) *board {
 		b.Placed = map[string]placement{}
 	}
 	for _, t := range b.Tasks {
+		t.stamped = t.Status
 		switch t.Status {
 		case Running: // the app quit under it
 			b.quitUnder(t)
@@ -256,6 +268,7 @@ func newBoard(path string) *board {
 			t.addLog("── the queued turn was dropped: the app quit")
 		}
 	}
+	b.stamp() // a dropped queue or interrupted turn changed status on load
 	b.dir = b.LastDir
 	if b.dir == "" {
 		b.dir, _ = os.UserHomeDir()
@@ -263,9 +276,19 @@ func newBoard(path string) *board {
 	return b
 }
 
+func (b *board) stamp() {
+	now := b.now()
+	for _, t := range b.Tasks {
+		if t.stamped != t.Status {
+			t.stamped, t.Since = t.Status, now
+		}
+	}
+}
+
 // save writes the whole board. It runs on the main thread.
 // ponytail: whole-file rewrite per change; fine for hundreds of cards.
 func (b *board) save() {
+	b.stamp()
 	b.refreshTray()
 	if b.path == "" {
 		return
@@ -282,6 +305,34 @@ func (b *board) save() {
 	}
 	if err != nil {
 		log.Printf("saving the board: %v", err)
+	}
+}
+
+func (b *board) setDoneWindow(window string) {
+	b.DoneWindow = window
+	b.saveAfterFrame()
+}
+
+func (b *board) setCollapsed(s Status, collapsed bool) {
+	if collapsed {
+		if b.Collapsed == nil {
+			b.Collapsed = make(map[Status]bool)
+		}
+		b.Collapsed[s] = true
+		if s == Todo {
+			b.quickAdding = false
+		}
+	} else {
+		delete(b.Collapsed, s)
+	}
+	b.saveAfterFrame()
+}
+
+func (b *board) saveAfterFrame() {
+	if b.update != nil {
+		b.update(b.save) // after the frame, on the board's main thread
+	} else {
+		b.save()
 	}
 }
 
@@ -533,6 +584,9 @@ type queuedTurn struct {
 // started reports whether a turn just asked for runs or waits to.
 func started(t *Task) bool { return t.Status == Running || t.Status == Queued }
 
+// A question can arrive mid-turn or linger while the answer is queued.
+func pendingQuestion(t *Task) bool { return t.Question != nil && !started(t) }
+
 // dispatch starts queued turns while slots are free, oldest first.
 func (b *board) dispatch() {
 	for len(b.queue) > 0 && len(b.runs) < b.maxRunning() {
@@ -609,6 +663,7 @@ func (b *board) turn(t *Task, prompt string, o turnOpts) {
 		ws = &w
 	}
 	t.Status, t.Err, t.Note = Running, "", ""
+	t.stamped, t.Since = Running, b.now() // consecutive turns can run without a save between them
 	if o.reviewer == "" {
 		t.Merged = false // new work is not merged yet
 		t.Question = nil // a turn of its agent answers it, or moves past it
@@ -810,10 +865,22 @@ func (b *board) shared(t *Task) bool {
 	return false
 }
 
+func (t *Task) workspaceBusy() bool {
+	return t.merging || t.pushing || t.undoing
+}
+
+func canPublish(t *Task) bool {
+	return t.WS != nil && t.WS.Base != "" && !t.Merged && t.Changes.Files > 0 && !started(t)
+}
+
+func canMerge(t *Task) bool {
+	return canPublish(t) && (t.Status == Review || t.Status == Done)
+}
+
 // merge merges the task's branch into its base in your checkout, and marks
 // the task done.
 func (b *board) merge(t *Task) {
-	if t.WS == nil || t.merging || t.undoing || started(t) {
+	if !canMerge(t) || t.workspaceBusy() {
 		return
 	}
 	t.merging = true
@@ -826,7 +893,7 @@ func (b *board) merge(t *Task) {
 				t.Err = "merge: " + err.Error()
 				t.addLog("✗ " + t.Err)
 			} else {
-				t.Status, t.Err, t.Merged = Done, "", true
+				t.Status, t.Err, t.Merged, t.Unread = Done, "", true, false
 				t.addLog("── merged " + ws.Branch + " into " + ws.Base)
 			}
 			b.save()
@@ -838,7 +905,7 @@ func (b *board) merge(t *Task) {
 // updates the one open, and shows it in your browser. Its description is
 // what you asked for and the agent's last report.
 func (b *board) publish(t *Task) {
-	if t.WS == nil || t.pushing || t.merging || t.undoing || started(t) {
+	if !canPublish(t) || t.workspaceBusy() {
 		return
 	}
 	t.pushing = true
@@ -1106,6 +1173,7 @@ func (b *board) takeOver(s *Session) *Task {
 	b.Tasks = append(b.Tasks, t)
 	b.sessions = slices.DeleteFunc(b.sessions, func(x *Session) bool { return x == s })
 	b.open(t)
+	b.replyFocus = t
 	b.save()
 	return t
 }
@@ -1151,6 +1219,9 @@ func (b *board) move(t *Task, to Status) {
 		return
 	}
 	t.Status = to
+	if to == Done {
+		t.Unread = false
+	}
 	b.save()
 }
 
@@ -1181,6 +1252,10 @@ type placement struct {
 // Review, waiting for you, until it has been idle for idleDone, then Done.
 // A drag to Review or Done holds until the session goes on.
 func (b *board) sessionStatus(s *Session) Status {
+	return b.sessionStatusAt(s, b.now())
+}
+
+func (b *board) sessionStatusAt(s *Session, now time.Time) Status {
 	switch pl, ok := b.Placed[s.key()]; {
 	case s.Working:
 		return Running
@@ -1188,7 +1263,7 @@ func (b *board) sessionStatus(s *Session) Status {
 		return pl.Status
 	case s.Failed != "":
 		return Failed
-	case time.Since(s.Updated) > idleDone:
+	case now.Sub(s.Updated) > idleDone:
 		return Done
 	}
 	return Review
@@ -1269,6 +1344,9 @@ var trayIcon []byte
 
 func main() {
 	useShellPath()
+	// Resolve the installed apps before the first frame needs their names.
+	editorApp()
+	terminalApp()
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		log.Fatal(err)
