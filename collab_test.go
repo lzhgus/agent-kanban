@@ -214,9 +214,11 @@ func TestSubtasks(t *testing.T) {
 	if text, isErr := callTool(t, url, "create_todo", map[string]any{"title": "Notes", "prompt": "read the code", "read_only": true, "start": true}); isErr {
 		t.Errorf("%q", text)
 	}
-	if notes := b.Tasks[len(b.Tasks)-1]; !notes.ReadOnly || !notes.PlanFirst || notes.Sub {
+	notes := b.Tasks[len(b.Tasks)-1]
+	if !notes.ReadOnly || !notes.PlanFirst || notes.Sub {
 		t.Errorf("a separate task: %+v", notes)
 	}
 	close(g.gates["lead it"])
 	drain(lead)
+	drain(notes) // the lead freed the slot for this queued turn
 }

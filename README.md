@@ -67,6 +67,13 @@ it supports, installed and signed in. You don't need Go unless you
 
 ## What it does
 
+- **Find a card.** Press ⌘F or / to search tasks and outside sessions. Combine
+  words with a project and an agent, or collapse columns to make room.
+- **Act on a card.** See how long a task has run or waited for you. Hover to
+  run, stop or finish it, or right-click for more actions like copying a
+  branch name or opening a pull request.
+- **Move by keyboard.** Press J or ↓ to start. Use the arrow keys or H/J/K/L
+  to move, Enter to open a card and Shift+F10 for its menu.
 - **Tasks are conversations.** Start a task, then reply to it to ask for
   changes: the agent picks up where it stopped, in the same session.
 - **Talk to it while it works.** Type into a running task: Claude Code,

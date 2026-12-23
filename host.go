@@ -29,12 +29,22 @@ func loginShell(ctx context.Context) string {
 	return "/bin/sh"
 }
 
-// openURL opens a URL, or a folder, in the user's default app.
+// openURL opens a URL in the user's default app.
 func openURL(url string) error {
 	if runtime.GOOS == "darwin" {
 		return exec.Command("open", url).Run()
 	}
-	return launch(exec.Command("xdg-open", url))
+	// xdg-open may stay open until the user closes the browser.
+	cmd := exec.Command("xdg-open", url)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() {
+		if err := cmd.Wait(); err != nil {
+			log.Printf("%s: %v", cmd.Path, err)
+		}
+	}()
+	return nil
 }
 
 // launcher is an app that opens a folder for you, as an editor or a
@@ -50,7 +60,7 @@ func (l launcher) open(dir string) error {
 		return exec.Command("open", "-a", l.Name, dir).Run()
 	}
 	if l.bin == "" {
-		return openURL(dir)
+		return exec.Command("xdg-open", dir).Run()
 	}
 	args := []string{dir}
 	if l.args != nil {
@@ -58,20 +68,7 @@ func (l launcher) open(dir string) error {
 	}
 	cmd := exec.Command(l.bin, args...)
 	cmd.Dir = dir
-	return launch(cmd)
-}
-
-// Linux launchers may stay open until the user closes the app.
-func launch(cmd *exec.Cmd) error {
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	go func() {
-		if err := cmd.Wait(); err != nil {
-			log.Printf("%s: %v", cmd.Path, err)
-		}
-	}()
-	return nil
+	return cmd.Run()
 }
 
 // macApp is the first of apps installed in an Applications folder.
