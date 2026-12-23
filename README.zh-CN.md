@@ -157,7 +157,7 @@ Vibe Kanban 自己的 README 和文档（截至 2026-11-13），不是上手实�
 
 ### 从源码构建
 
-想从源码运行？你需要 macOS、[Go](https://go.dev/dl/) 1.27.3 或更新版本、git，
+想从源码运行？你需要 macOS 或 Linux、[Go](https://go.dev/dl/) 1.27.3 或更新版本、git，
 以及至少一个上面列出的 agent CLI（已安装并登录）。
 
 ```sh
@@ -166,7 +166,12 @@ cd agent-kanban
 go run .
 ```
 
-### 构建应用
+在 Linux 桌面环境下，安装 GTK 3 后即可使用 `go run .` 从源码运行。
+托盘图标需要 `libayatana-appindicator3` 或 `libappindicator3`。
+打开链接和文件夹需要 `xdg-utils`，查看存储在 SQLite 中的会话需要 `sqlite3`。
+Linux 实机验证有限，目前还没有 Linux 安装包。
+
+### 构建 macOS 应用
 
 想自己构建应用包、而不是用发布版 DMG：
 
@@ -180,7 +185,7 @@ cp -R "build/darwin-arm64/Agent Kanban.app" /Applications/
 
 应用和 `go run .` 共用同一个看板。
 
-Linux 应该可以运行，但未经测试。暂不支持 Windows。
+暂不支持 Windows。
 
 ## 任务流程
 

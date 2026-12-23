@@ -849,7 +849,9 @@ func (b *board) publish(t *Task) {
 	go func() {
 		url, err := ws.publish(title, body)
 		if err == nil {
-			openURL(url)
+			if err := openURL(url); err != nil {
+				log.Printf("opening pull request: %v", err)
+			}
 		}
 		b.update(func() {
 			t.pushing = false
@@ -1244,7 +1246,7 @@ func useShellPath() {
 	// Interactive too: .zshrc is where many put PATH. Its prompts and
 	// warnings print around the markers. The script is the same in sh,
 	// zsh and fish, which joins a quoted $PATH with colons.
-	out, err := exec.CommandContext(ctx, loginShell(), "-ilc", `printf '\n`+pathMarker+`%s`+pathMarker+`\n' "$PATH"`).Output()
+	out, err := exec.CommandContext(ctx, loginShell(ctx), "-ilc", `printf '\n`+pathMarker+`%s`+pathMarker+`\n' "$PATH"`).Output()
 	if p := markedPath(out); p != "" {
 		os.Setenv("PATH", p+string(os.PathListSeparator)+os.Getenv("PATH"))
 	} else {

@@ -1,45 +1,40 @@
 package main
 
 import (
-	"cmp"
+	"context"
+	"log"
 	"os"
 	"os/exec"
-	"os/user"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 )
 
 // loginShell is the user's login shell.
-func loginShell() string {
+func loginShell(ctx context.Context) string {
 	if s := os.Getenv("SHELL"); s != "" {
 		return s
 	}
-	if u, err := user.Current(); err == nil {
-		out, _ := exec.Command("getent", "passwd", u.Username).Output()
+	if runtime.GOOS == "darwin" {
+		return "/bin/zsh"
+	}
+	out, err := exec.CommandContext(ctx, "getent", "passwd", strconv.Itoa(os.Getuid())).Output()
+	if err == nil {
 		if f := strings.Split(strings.TrimSpace(string(out)), ":"); len(f) == 7 && f[6] != "" {
 			return f[6]
 		}
-	}
-	if runtime.GOOS == "darwin" {
-		return "/bin/zsh"
 	}
 	return "/bin/sh"
 }
 
 // openURL opens a URL, or a folder, in the user's default app.
 func openURL(url string) error {
-	name := "xdg-open"
 	if runtime.GOOS == "darwin" {
-		name = "open"
+		return exec.Command("open", url).Run()
 	}
-	cmd := exec.Command(name, url)
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	go cmd.Wait()
-	return nil
+	return launch(exec.Command("xdg-open", url))
 }
 
 // launcher is an app that opens a folder for you, as an editor or a
@@ -52,10 +47,7 @@ type launcher struct {
 
 func (l launcher) open(dir string) error {
 	if runtime.GOOS == "darwin" {
-		if l.bin == "" {
-			return exec.Command("open", dir).Run()
-		}
-		return exec.Command("open", "-a", l.bin, dir).Run()
+		return exec.Command("open", "-a", l.Name, dir).Run()
 	}
 	if l.bin == "" {
 		return openURL(dir)
@@ -66,24 +58,33 @@ func (l launcher) open(dir string) error {
 	}
 	cmd := exec.Command(l.bin, args...)
 	cmd.Dir = dir
+	return launch(cmd)
+}
+
+// Linux launchers may stay open until the user closes the app.
+func launch(cmd *exec.Cmd) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	go cmd.Wait()
+	go func() {
+		if err := cmd.Wait(); err != nil {
+			log.Printf("%s: %v", cmd.Path, err)
+		}
+	}()
 	return nil
 }
 
 // macApp is the first of apps installed in an Applications folder.
-func macApp(apps ...string) (string, bool) {
+func macApp(fallback string, apps ...string) launcher {
 	home, _ := os.UserHomeDir()
 	for _, app := range apps {
 		for _, dir := range []string{"/Applications", filepath.Join(home, "Applications")} {
 			if fileExists(filepath.Join(dir, app+".app")) {
-				return app, true
+				return launcher{Name: app}
 			}
 		}
 	}
-	return "", false
+	return launcher{Name: fallback}
 }
 
 // firstOnPath is the first of ls whose program is installed, or fallback.
@@ -104,11 +105,7 @@ func flag2(f string) func(string) []string {
 var (
 	editorApp = sync.OnceValue(func() launcher {
 		if runtime.GOOS == "darwin" {
-			app, ok := macApp("Cursor", "Visual Studio Code", "Zed", "Windsurf")
-			if !ok {
-				return launcher{Name: "Finder"}
-			}
-			return launcher{Name: app, bin: app}
+			return macApp("Finder", "Cursor", "Visual Studio Code", "Zed", "Windsurf")
 		}
 		return firstOnPath(launcher{Name: "Files"},
 			launcher{Name: "Cursor", bin: "cursor"},
@@ -121,8 +118,7 @@ var (
 	})
 	terminalApp = sync.OnceValue(func() launcher {
 		if runtime.GOOS == "darwin" {
-			app, _ := macApp("iTerm")
-			return launcher{Name: cmp.Or(app, "Terminal"), bin: cmp.Or(app, "Terminal")}
+			return macApp("Terminal", "iTerm")
 		}
 		return firstOnPath(launcher{Name: "Files"},
 			launcher{Name: "Ghostty", bin: "ghostty", args: flag("--working-directory=")},

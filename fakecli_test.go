@@ -60,10 +60,20 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+func fakeHome(t *testing.T) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+}
+
 // fakeCLIs puts scripts named for the agents first on PATH, and returns the
-// file each fake logs what it was asked to. HOME is a new folder, for the
-// agents' homes the board keeps.
+// file each fake logs what it was asked to.
 func fakeCLIs(t *testing.T) (logFile string) {
+	fakeHome(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -76,7 +86,6 @@ func fakeCLIs(t *testing.T) (logFile string) {
 		}
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("HOME", t.TempDir())
 	logFile = filepath.Join(t.TempDir(), "calls")
 	t.Setenv("FAKE_LOG", logFile)
 	return logFile
@@ -231,6 +240,7 @@ func TestFakeCopilot(t *testing.T) {
 
 // fakeClaudeCLI puts a script named claude first on PATH.
 func fakeClaudeCLI(t *testing.T) (logFile string) {
+	fakeHome(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
