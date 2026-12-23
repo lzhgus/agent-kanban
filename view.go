@@ -141,8 +141,10 @@ func (b *board) view(c *ui.Context) {
 	b.look()
 	c.OnShortcut(ui.Cmd, ui.KeyJ, b.jumpNext)
 	c.OnShortcut(ui.Cmd, ui.KeyN, func() { b.composing = true })
-	if c.Shortcut(0, ui.KeyEscape) {
-		if b.selected != nil || b.selectedSession != "" {
+	if !b.composing && c.Shortcut(0, ui.KeyEscape) {
+		if b.quickAdding {
+			b.quickAdding, b.searchFocus = false, false
+		} else if b.selected != nil || b.selectedSession != "" {
 			b.selected, b.selectedSession = nil, ""
 		} else {
 			b.clearFilters()
@@ -511,7 +513,7 @@ func (b *board) boardHeader(c *ui.Context, p palette, cols []column, width float
 		if c.Shortcut(ui.Cmd, ui.KeyF) || !b.diffFocus.FocusWithin(c) && c.Shortcut(0, ui.KeySlash) {
 			search.Focus().ScrollIntoView()
 		}
-		if search.Shortcut(0, ui.KeyEscape) {
+		if !b.composing && !b.quickAdding && search.Shortcut(0, ui.KeyEscape) {
 			b.search, b.searchFocus = "", false
 		}
 		b.projectMenu(c, p, width)
@@ -570,8 +572,8 @@ func (b *board) composerView(c *ui.Context, p palette) {
 			ui.Checkbox(c.Key("lead"), &b.lead, "Lead").Tooltip("The agent leads: it splits the work into subtasks for other agents, waits for them and merges their branches")
 			ui.Box(c).Grow(1)
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				if button(c, p, "cancel", "Cancel", nil, ghost).Clicked() {
-					b.composing = false
+				if button(c, p, "cancel", "Cancel", nil, ghost).Clicked() || c.Shortcut(0, ui.KeyEscape) {
+					b.composing, b.searchFocus = false, false
 				}
 				empty := strings.TrimSpace(b.prompt) == ""
 				if b.repeat != once {
@@ -720,7 +722,7 @@ func (b *board) quickAddView(c *ui.Context, p palette) {
 		b.quickAgent = anyAgent
 	}
 	ui.Column(c.Key("quick-add")).Gap(8).Padding(10).Radius(10).Background(p.card).InsetShadow(0, 0, 0, 1, p.brand.Alpha(0.6)).Children(func() {
-		quick := ui.TextArea(c.Key("quick-text"), &b.quick).Lines(2, 6).AutoFocus().Placeholder("What should an agent do?").Label("New task").
+		ui.TextArea(c.Key("quick-text"), &b.quick).Lines(2, 6).AutoFocus().Placeholder("What should an agent do?").Label("New task").
 			OnTextKey(func(k ui.TextKey) bool {
 				if k.Key == ui.KeyEnter && k.Mods == 0 {
 					b.quickAdd(k.Text(), b.quickAgent)
@@ -730,9 +732,6 @@ func (b *board) quickAddView(c *ui.Context, p palette) {
 				}
 				return false
 			})
-		if quick.Shortcut(0, ui.KeyEscape) {
-			b.quickAdding = false
-		}
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Select(c.Key("quick-agent"), &b.quickAgent, agentChoices).Label("Agent").Width(120).Shrink(1).MinWidth(70)
 			ui.Box(c).Grow(1)
@@ -922,7 +921,7 @@ func (b *board) cardView(c *ui.Context, p palette, i boardItem, column Status, w
 			if task != nil && task.Changes.Files > 0 {
 				diffStat(c, p, task.Changes.Added, task.Changes.Deleted)
 			}
-			if e.Hovered() || e.Focused() {
+			if e.Hovered() || e.FocusWithin() {
 				cardButtons(c, p, bg, b.actions(i, column), width)
 			}
 		})

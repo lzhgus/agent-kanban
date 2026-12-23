@@ -22,6 +22,7 @@ func TestColumnOrder(t *testing.T) {
 		{Title: "short", Status: Running, Since: recent}, {Title: "long", Status: Running, Since: old},
 		{Title: "plan", Status: Confirm, Since: recent}, {Title: "question", Status: Review, Question: &Question{}, Since: old},
 		{Title: "ready", Status: Review, Since: old}, {Title: "new", Status: Review, Since: now},
+		{Title: "undated", Status: Review}, {Title: "undated-plan", Status: Confirm},
 		{Title: "legacy", Status: Done}, {Title: "x", Status: Done, Since: old}, {Title: "y", Status: Done, Since: old},
 		{Title: "z", Status: Done, Since: now}, {Title: "unknown", Status: Failed}, {Title: "error", Status: Failed, Since: old},
 	}
@@ -35,7 +36,7 @@ func TestColumnOrder(t *testing.T) {
 	b.Placed[b.sessions[2].key()] = placement{Status: Done, At: recent.UnixMilli()}
 	for s, want := range map[Status]string{
 		Todo: "a b", Running: "long short working first second",
-		Review: "question plan new idle ready", Done: "z dismissed x y legacy", Failed: "failed error unknown",
+		Review: "question plan undated-plan undated new idle ready", Done: "z dismissed x y legacy", Failed: "failed error unknown",
 	} {
 		var titles []string
 		for _, i := range b.items(s, now).items {

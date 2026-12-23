@@ -119,6 +119,17 @@ func (b *board) items(s Status, now time.Time) column {
 			}
 			return 1
 		}
+		// Keep undated tasks from older boards just behind blocked reviews.
+		if s == Review && !first {
+			legacyA := a.task != nil && a.at.IsZero()
+			legacyB := b.task != nil && b.at.IsZero()
+			if legacyA != legacyB {
+				if legacyA {
+					return -1
+				}
+				return 1
+			}
+		}
 		if first && !a.at.IsZero() && !b.at.IsZero() {
 			return a.at.Compare(b.at)
 		}

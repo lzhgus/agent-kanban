@@ -19,7 +19,11 @@ func (b *board) actions(i boardItem, column Status) []cardAction {
 		}
 		switch t.Status {
 		case Todo:
-			add("Run", func() { b.start(t) })
+			label := "Run"
+			if t.Runs > 0 {
+				label = "Start over"
+			}
+			add(label, func() { b.start(t) })
 		case Running:
 			add("Stop", func() { b.stop(t) })
 		case Queued:

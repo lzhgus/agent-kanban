@@ -116,6 +116,23 @@ func TestCardActions(t *testing.T) {
 	}
 }
 
+func TestCardStartOver(t *testing.T) {
+	b := newBoard("")
+	task := &Task{Title: "Work", Status: Todo, Runs: 1}
+	b.Tasks = []*Task{task}
+	tt := ui.NewTester(b.view, 1440, 880)
+	hover(t, tt, task.Title)
+	if err := tt.RightClick(task.Title); err != nil {
+		t.Fatal(err)
+	}
+	for _, label := range []string{"Start over", "Run"} {
+		want := label == "Start over"
+		if _, shown := tt.Find(label); shown != want || slices.Contains(tt.Menu(), label) != want {
+			t.Errorf("%q on card %v, menu %q", label, shown, tt.Menu())
+		}
+	}
+}
+
 func TestCardSessions(t *testing.T) {
 	for _, tc := range []struct {
 		agent           string
@@ -370,6 +387,76 @@ func TestCardRunStopCancel(t *testing.T) {
 	drain(b.Tasks[0])
 	if b.Tasks[0].Status != Todo || b.Tasks[1].Status != Todo || b.selected != nil {
 		t.Fatal("stop or cancel failed")
+	}
+}
+
+func TestComposerEscape(t *testing.T) {
+	for _, focus := range []string{"Prompt", "Search"} {
+		t.Run(focus, func(t *testing.T) {
+			b := newBoard("")
+			task := &Task{Title: "Work", Agent: "claude", Status: Todo}
+			b.Tasks, b.selected, b.search = []*Task{task}, task, task.Title
+			tt := ui.NewTester(b.view, 1440, 880)
+			tt.Key(ui.Cmd, ui.KeyN)
+			clickBoard(t, tt, "Prompt")
+			tt.Type("Keep this")
+			if focus == "Search" {
+				tt.Key(ui.Cmd, ui.KeyF)
+			}
+			tt.Key(0, ui.KeyEscape)
+			if b.composing || b.prompt != "Keep this" || b.selected != task || b.search != task.Title {
+				t.Fatal("Escape should close only the composer and keep its draft")
+			}
+			tt.Key(0, ui.KeyEscape)
+			if b.selected != nil || !b.filtered() {
+				t.Fatal("second Escape should close only the detail")
+			}
+			tt.Key(0, ui.KeyEscape)
+			if b.filtered() {
+				t.Fatal("third Escape should clear filters")
+			}
+		})
+	}
+}
+
+func TestQuickAddEscape(t *testing.T) {
+	for _, focus := range []string{"text", "agent"} {
+		t.Run(focus, func(t *testing.T) {
+			b := newBoard("")
+			b.quickAdding, b.filter = true, "claude"
+			tt := ui.NewTester(b.view, 1440, 880)
+			tt.Type("Keep this")
+			if focus == "agent" {
+				tt.Key(0, ui.KeyTab)
+				if !tt.Focused("Agent") {
+					t.Fatal("Tab missed the agent select")
+				}
+			}
+			tt.Key(0, ui.KeyEscape)
+			if b.quickAdding || b.quick != "Keep this" || !b.filtered() {
+				t.Fatalf("open %v, draft %q, filter %q", b.quickAdding, b.quick, b.filter)
+			}
+		})
+	}
+}
+
+func TestCardActionTab(t *testing.T) {
+	b := newBoard("")
+	task := &Task{ID: 1, Title: "First", Status: Review}
+	b.Tasks = []*Task{task, {ID: 2, Title: "Next", Status: Review}}
+	tt := ui.NewTester(b.view, 1440, 880)
+	tt.Key(0, ui.KeyJ)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Mark done") {
+		t.Fatal("Tab lost the card action")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if task.Status != Done || b.selected != nil {
+		t.Fatal("Enter did not mark just the first card done")
+	}
+	tt.Key(0, ui.KeyJ)
+	if !tt.Focused("Next") {
+		t.Fatal("J did not return to card navigation")
 	}
 }
 
