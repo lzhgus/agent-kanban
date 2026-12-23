@@ -195,6 +195,7 @@ type board struct {
 	Collapsed      map[Status]bool `json:",omitempty"`
 
 	searchFocus     bool
+	replyFocus      *Task // focus the reply once after taking over a session
 	search          string
 	more            map[Status]int // extra cards shown in each column
 	diffFocus       ui.Handle
@@ -1172,6 +1173,7 @@ func (b *board) takeOver(s *Session) *Task {
 	b.Tasks = append(b.Tasks, t)
 	b.sessions = slices.DeleteFunc(b.sessions, func(x *Session) bool { return x == s })
 	b.open(t)
+	b.replyFocus = t
 	b.save()
 	return t
 }

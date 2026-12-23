@@ -35,6 +35,24 @@ func choose(t *testing.T, tt *ui.Tester, title string, path ...string) {
 	}
 }
 
+func checkHoverLayout(t *testing.T, item boardItem, status Status, title string) {
+	t.Helper()
+	b := newBoard("")
+	next := &Task{Title: "Next card", Status: status}
+	list := column{status: status, items: []boardItem{item, {task: next}}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		cards := b.columnView(c, lightPalette, list, 224)
+		// Find the title text separately from its identically labeled card.
+		cards[0].Label("First card")
+	}, 224, 560)
+	before, below := rectOf(t, tt, title), rectOf(t, tt, next.Title)
+	hover(t, tt, "First card")
+	tt.Advance(time.Second)
+	if rectOf(t, tt, title) != before || rectOf(t, tt, next.Title) != below {
+		t.Errorf("%s: hovering %q moved its title or the following card", status, title)
+	}
+}
+
 func TestCardActions(t *testing.T) {
 	for _, tc := range []struct {
 		status         Status
@@ -60,6 +78,14 @@ func TestCardActions(t *testing.T) {
 				task.Question = &Question{Text: "Which database?"}
 				task.Since = time.Unix(1700000000, 0)
 			}
+			col := tc.status
+			switch col {
+			case Confirm:
+				col = Review
+			case Queued:
+				col = Running
+			}
+			checkHoverLayout(t, boardItem{task: task}, col, task.Title)
 			tt := ui.NewTester(b.view, 1440, 880)
 			hover(t, tt, task.Title)
 			if err := tt.RightClick(task.Title); err != nil {
@@ -106,6 +132,7 @@ func TestCardSessions(t *testing.T) {
 		if tc.status == Failed {
 			s.Failed = "broken"
 		}
+		checkHoverLayout(t, boardItem{session: s}, tc.status, s.Title)
 		tt := ui.NewTester(b.view, 1440, 880)
 		hover(t, tt, s.Title)
 		if err := tt.RightClick(s.Title); err != nil {
@@ -129,23 +156,61 @@ func TestCardSessions(t *testing.T) {
 }
 
 func TestCardContinueOpensTask(t *testing.T) {
-	for _, via := range []string{"button", "menu"} {
+	for _, via := range []string{"button", "menu", "detail"} {
 		t.Run(via, func(t *testing.T) {
 			b := newBoard("")
 			s := &Session{ID: "s", Agent: "claude", Title: "Outside", Dir: "/work"}
 			b.sessions = []*Session{s}
 			b.moveSession(s, Review)
 			tt := ui.NewTester(b.view, 1440, 880)
-			if via == "button" {
+			switch via {
+			case "button":
 				hover(t, tt, s.Title)
 				clickBoard(t, tt, "Continue on the board")
-			} else {
+			case "menu":
 				choose(t, tt, s.Title, "Continue on the board")
+			case "detail":
+				b.selectedSession = s.key()
+				tt.Frame()
+				if rectOf(t, tt, "Continue on the board").X < 1440-detailWidth {
+					t.Fatal("expected the Continue button in the detail pane")
+				}
+				clickBoard(t, tt, "Continue on the board")
 			}
 			if len(b.Tasks) != 1 || b.selected != b.Tasks[0] || b.selected.SessionRef != s.ID || b.selectedSession != "" {
 				t.Fatal("Continue did not open the new task")
 			}
+			tt.Type("One more change")
+			if !tt.Focused("Reply") || b.selected.draft != "One more change" {
+				t.Fatalf("reply after Continue: %q", b.selected.draft)
+			}
+			tt.Key(ui.Cmd, ui.KeyF)
+			tt.Frame()
+			if !tt.Focused("Search") {
+				t.Fatal("reply took focus back")
+			}
+		})
+	}
+}
+
+func TestOpenCardKeepsNavigation(t *testing.T) {
+	for _, via := range []string{"click", "enter"} {
+		t.Run(via, func(t *testing.T) {
+			b := newBoard("")
+			first := &Task{ID: 1, Title: "First", Agent: "claude", Status: Review, SessionRef: "s"}
+			b.Tasks = []*Task{first, {ID: 2, Title: "Next", Agent: "claude", Status: Review}}
+			tt := ui.NewTester(b.view, 1440, 880)
+			if via == "click" {
+				clickBoard(t, tt, first.Title)
+			} else {
+				tt.Key(0, ui.KeyJ)
+				tt.Key(0, ui.KeyEnter)
+			}
 			rectOf(t, tt, "Reply")
+			tt.TypeKey(0, ui.KeyJ, "j")
+			if b.selected != first || !tt.Focused("Next") || first.draft != "" {
+				t.Fatal("opening the card interrupted navigation")
+			}
 		})
 	}
 }
@@ -442,17 +507,14 @@ func TestCardTime(t *testing.T) {
 		}
 	}
 	b := newBoard("")
-	full := ui.NewTester(b.view, 1440, 880)
-	t.Logf("idle full board FramePending: %v", full.FramePending())
-	var frames int
-	// Isolate the board from the sidebar's Watching pulse.
-	tt := ui.NewTester(func(c *ui.Context) { frames++; b.boardPane(c, lightPalette) }, 1440, 880)
 	b.Tasks = []*Task{{Title: "Work", Status: Todo}}
-	tt.Frame()
+	var frames int
+	tt := ui.NewTester(func(c *ui.Context) { frames++; b.view(c) }, 1440, 880)
+	tt.Advance(time.Second)
 	n := frames
-	tt.Advance(2 * time.Second)
+	tt.Advance(4 * time.Second)
 	if frames != n || tt.FramePending() {
-		t.Fatal("idle board requested frames")
+		t.Fatalf("idle board drew %d more frames, pending: %v", frames-n, tt.FramePending())
 	}
 	b.now = tt.Now
 	b.Tasks[0].Status = Running
@@ -467,6 +529,10 @@ func TestCardTime(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("0m 01s") {
 		t.Fatalf("timer did not advance: %q", tt.Texts())
+	}
+	tt.Advance(2 * time.Second)
+	if !tt.HasText("0m 02s") && !tt.HasText("0m 03s") {
+		t.Fatalf("visible timer did not advance: %q", tt.Texts())
 	}
 }
 

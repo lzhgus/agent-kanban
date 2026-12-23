@@ -198,7 +198,7 @@ func (b *board) sidebarView(c *ui.Context, p palette) {
 		b.terminalRow(c, p)
 		b.limitRow(c, p)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(6).Children(func() {
-			statusDot(c, p.brand, true)
+			statusDot(c, p.brand, false)
 			ui.Text(c, "Watching Claude Code, Codex, Antigravity & Grok").FontSize(11).TextColor(p.muted).Wrap().Shrink(1).MinWidth(0)
 		})
 		ui.Text(c, "Outside sessions idle 2 h move to Done.").FontSize(11).TextColor(p.muted).Wrap().Padding(0, 6)
@@ -1026,7 +1026,7 @@ func logView(c *ui.Context, p palette, key string, lines []string) {
 // line. The agent picks up where it stopped, its session resumed.
 func replyView(c *ui.Context, p palette, b *board, task *Task) {
 	ui.Row(c).Gap(8).AlignItems(ui.End).Children(func() {
-		ui.TextArea(c.Key("reply"), &task.draft).Lines(1, 6).Grow(1).Radius(controlRadius).Background(p.column).
+		reply := ui.TextArea(c.Key("reply"), &task.draft).Lines(1, 6).Grow(1).Radius(controlRadius).Background(p.column).
 			Placeholder(replyHint(task)).Label("Reply").
 			OnTextKey(func(k ui.TextKey) bool {
 				if k.Key != ui.KeyEnter || k.Mods != 0 {
@@ -1036,6 +1036,10 @@ func replyView(c *ui.Context, p palette, b *board, task *Task) {
 				k.SetText("")
 				return true
 			})
+		if b.replyFocus == task {
+			reply.Focus()
+			b.replyFocus = nil
+		}
 		if buttonIf(c, p, "send", "Send", iconArrow, primary, strings.TrimSpace(task.draft) == "").Clicked() {
 			b.reply(task, task.draft)
 		}
@@ -1264,10 +1268,15 @@ func buttonIf(c *ui.Context, p palette, key, label string, icon *ui.SVG, kind bu
 			bg = fg.Alpha(0.08)
 		}
 	}
-	e.Background(bg).TextColor(fg)
 	if disabled {
-		e.Opacity(0.45)
+		// mygo already halves opacity. Keep the label legible on dark panes.
+		if p.ink != darkPalette.ink {
+			e.Opacity(0.45)
+		} else if kind == primary {
+			fg, bg = p.ink, p.lime.Alpha(0.18)
+		}
 	}
+	e.Background(bg).TextColor(fg)
 	scale := float32(1)
 	if e.Pressed() && !disabled {
 		scale = 0.96
