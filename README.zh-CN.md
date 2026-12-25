@@ -189,7 +189,7 @@ cp -R "build/darwin-arm64/Agent Kanban.app" /Applications/
 应用图标是 `assets/icon.png`（在 `mygo.json` 中设为 `icon`）；替换这个文件，
 或把 `icon` 指向 `assets/icon-alt-cream.png`，然后重新构建即可更换。
 
-应用和 `go run .` 共用同一个看板。
+应用和 `go run .` 共用同一个看板，同一时间只能打开一个。
 
 暂不支持 Windows。
 
@@ -215,7 +215,8 @@ To Do ─▶ Running (plan) ─▶ Confirm ─▶ Running ─▶ Review ─▶ D
 - **MCP 服务器只在本地。** 它只监听 `127.0.0.1`，每一轮都有自己的 URL，
   这一轮结束后即失效。
 - **数据存放位置。** 看板保存在
-  `~/Library/Application Support/agent-kanban/board.json`，worktree 在它旁边的
+  `~/Library/Application Support/agent-kanban/board.json`。每次成功加载看板后，
+  应用都会在同一目录下保留一份 `board.json.bak` 备份。worktree 在旁边的
   `worktrees/` 目录里。删除任务会删除它的 worktree，但保留它在你仓库里的分支。
 
 ## 开发
