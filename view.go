@@ -133,6 +133,8 @@ const (
 // ── frame ───────────────────────────────────────────────────────────────────
 
 func (b *board) view(c *ui.Context) {
+	b.inView = true
+	defer func() { b.inView = false }()
 	p := lightPalette
 	if c.Theme().Dark {
 		p = darkPalette

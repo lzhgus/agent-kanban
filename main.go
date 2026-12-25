@@ -11,7 +11,6 @@ import (
 	"context"
 	"crypto/rand"
 	_ "embed"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -23,6 +22,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -172,6 +172,7 @@ func (t *Task) addLog(line string) {
 }
 
 type board struct {
+	Version int
 	Tasks   []*Task
 	NextID  int
 	LastDir string
@@ -200,6 +201,10 @@ type board struct {
 	diffFocus       ui.Handle
 	now             func() time.Time
 	path            string
+	loadErr         error
+	diskInfo        os.FileInfo
+	diskData        []byte
+	inView          bool
 	worktrees       string // where tasks' worktrees go
 	selected        *Task
 	tab             string // the detail pane's tab chosen; "" until one is
@@ -243,67 +248,12 @@ type board struct {
 	reviewerFor                      *Task
 }
 
-func newBoard(path string) *board {
-	b := &board{path: path, runs: map[int]context.CancelFunc{}, inboxes: map[int]chan string{}, agent: agentNames[0], rounds: roundChoices[0], repeat: once, at: "09:00", quotaKick: make(chan struct{}, 1),
-		worktrees: filepath.Join(filepath.Dir(path), "worktrees"), now: time.Now, DoneWindow: "7d", more: make(map[Status]int)}
-	if path == "" {
-		b.worktrees = filepath.Join(os.TempDir(), "agent-kanban-worktrees")
-	}
-	if data, err := os.ReadFile(path); err == nil {
-		if err := json.Unmarshal(data, b); err != nil {
-			log.Printf("reading %s: %v", path, err)
-		}
-	}
-	if b.Placed == nil {
-		b.Placed = map[string]placement{}
-	}
-	for _, t := range b.Tasks {
-		t.stamped = t.Status
-		switch t.Status {
-		case Running: // the app quit under it
-			b.quitUnder(t)
-		case Queued: // the turn waiting is gone with the app
-			t.Status = t.QueuedFrom
-			t.addLog("── the queued turn was dropped: the app quit")
-		}
-	}
-	b.stamp() // a dropped queue or interrupted turn changed status on load
-	b.dir = b.LastDir
-	if b.dir == "" {
-		b.dir, _ = os.UserHomeDir()
-	}
-	return b
-}
-
 func (b *board) stamp() {
 	now := b.now()
 	for _, t := range b.Tasks {
 		if t.stamped != t.Status {
 			t.stamped, t.Since = t.Status, now
 		}
-	}
-}
-
-// save writes the whole board. It runs on the main thread.
-// ponytail: whole-file rewrite per change; fine for hundreds of cards.
-func (b *board) save() {
-	b.stamp()
-	b.refreshTray()
-	if b.path == "" {
-		return
-	}
-	data, err := json.MarshalIndent(b, "", "  ")
-	if err == nil {
-		err = os.MkdirAll(filepath.Dir(b.path), 0o755)
-	}
-	if err == nil {
-		tmp := b.path + ".tmp"
-		if err = os.WriteFile(tmp, data, 0o600); err == nil {
-			err = os.Rename(tmp, b.path)
-		}
-	}
-	if err != nil {
-		log.Printf("saving the board: %v", err)
 	}
 }
 
@@ -1344,16 +1294,7 @@ func markedPath(out []byte) string {
 //go:embed assets/tray.png
 var trayIcon []byte
 
-func main() {
-	useShellPath()
-	// Resolve the installed apps before the first frame needs their names.
-	editorApp()
-	terminalApp()
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		log.Fatal(err)
-	}
-	b := newBoard(filepath.Join(dir, "agent-kanban", "board.json"))
+func (b *board) startBridge() {
 	// A fixed port, so agents outside the board keep its address; another
 	// port if it is taken, and no server for them.
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", outsidePort))
@@ -1376,7 +1317,37 @@ func main() {
 			b.outsideURL = br.openOutside(b.OutsideToken)
 		}
 	}
+}
+
+func main() {
+	useShellPath()
+	// Resolve the installed apps before the first frame needs their names.
+	editorApp()
+	terminalApp()
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		log.Fatal(err)
+	}
+	path := filepath.Join(dir, "agent-kanban", "board.json")
+	lock, err := lockBoard(path)
+	busy := errors.Is(err, syscall.EWOULDBLOCK)
+	if lock != nil {
+		defer lock.Close()
+	} else if !busy {
+		log.Printf("locking the board: %v", err)
+	}
 	mygo.App.WhenReady(func() {
+		if busy {
+			mygo.Dialog.Message(mygo.MessageOptions{Message: "Agent Kanban is already open.", Buttons: []string{"Quit"}})
+			mygo.App.Quit()
+			return
+		}
+		b := openBoard(path)
+		if b == nil {
+			mygo.App.Quit()
+			return
+		}
+		mygo.App.OnQuit(b.stopAll)
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title: "Agent Kanban", Width: 1440, Height: 880, MinWidth: 1000, MinHeight: 560,
 			// No title bar: the traffic lights over a sidebar of
@@ -1404,6 +1375,7 @@ func main() {
 			win.Show()
 			win.Focus()
 		})
+		b.startBridge()
 		b.resumeInterrupted()
 		show := func() { win.Show(); win.Focus() }
 		if tray, err := mygo.NewTray(mygo.TrayOptions{ID: "agent-kanban", Icon: trayIcon, IconIsTemplate: true, ToolTip: "Agent Kanban"}); err != nil {
@@ -1435,7 +1407,6 @@ func main() {
 			}
 		}()
 	})
-	mygo.App.OnQuit(b.stopAll)
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}

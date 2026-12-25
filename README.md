@@ -219,7 +219,7 @@ cp -R "build/darwin-arm64/Agent Kanban.app" /Applications/
 The app icon is `assets/icon.png` (set as `icon` in `mygo.json`); replace that
 file, or point `icon` at `assets/icon-alt-cream.png`, and rebuild to swap it.
 
-The app and `go run .` share the same board.
+The app and `go run .` share the same board. Only one can open it at a time.
 
 Windows is not supported yet.
 
@@ -247,8 +247,10 @@ To Do ─▶ Running (plan) ─▶ Confirm ─▶ Running ─▶ Review ─▶ D
 - **The MCP server is local.** It listens on `127.0.0.1` only, and each turn
   gets its own URL that stops working when the turn ends.
 - **Where things live.** The board is saved in
-  `~/Library/Application Support/agent-kanban/board.json`, worktrees next to
-  it in `worktrees/`. Deleting a task removes its worktree but keeps its
+  `~/Library/Application Support/agent-kanban/board.json`. Each time the app
+  loads the board successfully, it keeps a copy as `board.json.bak` in the
+  same folder. Worktrees live in `worktrees/` next to it.
+  Deleting a task removes its worktree but keeps its
   branch in your repository.
 
 ## Development
