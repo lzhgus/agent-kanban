@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/lzhgus/agent-kanban/releases/latest"><img src="https://img.shields.io/github/v/release/lzhgus/agent-kanban?label=%E4%B8%8B%E8%BD%BD&logo=apple&color=c8f169" alt="最新版本"></a>
+  <a href="https://dl.lzhgus.com/agent-kanban/latest?src=readme"><img src="https://img.shields.io/github/v/release/lzhgus/agent-kanban?label=%E4%B8%8B%E8%BD%BD&logo=apple&color=c8f169" alt="最新版本"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/lzhgus/agent-kanban?color=blue" alt="MIT License"></a>
   <a href="https://awesomemygo.dev/apps/agent-kanban"><img src="https://awesomemygo.dev/badge.svg" alt="Listed on Awesome MyGo"></a>
 </p>
@@ -42,9 +42,9 @@ git 分支上工作。agent 可以先计划再动手、互相审查对方的工�
 
 ## 下载
 
-**[下载最新版本](https://github.com/lzhgus/agent-kanban/releases/latest)**（macOS）：已签名并经 Apple 公证的通用版应用，
+**[下载最新版本](https://dl.lzhgus.com/agent-kanban/latest?src=readme)**（macOS）：已签名并经 Apple 公证的通用版应用，
 同时支持 Apple Silicon 和 Intel 芯片，需要 macOS 12 或更新版本，大小约 10 MB。
-当前版本是 [`agent-kanban-0.1.5.dmg`](https://github.com/lzhgus/agent-kanban/releases/download/v0.1.5/agent-kanban-0.1.5.dmg)。
+当前版本是 [`agent-kanban-0.1.5.dmg`](https://dl.lzhgus.com/agent-kanban/latest?src=readme)。
 
 1. 打开 DMG，把 **Agent Kanban** 拖进“应用程序”文件夹。
 2. 从“应用程序”、Dock 或 Spotlight 打开。

@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/lzhgus/agent-kanban/releases/latest"><img src="https://img.shields.io/github/v/release/lzhgus/agent-kanban?label=download&logo=apple&color=c8f169" alt="Latest release"></a>
+  <a href="https://dl.lzhgus.com/agent-kanban/latest?src=readme"><img src="https://img.shields.io/github/v/release/lzhgus/agent-kanban?label=download&logo=apple&color=c8f169" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/lzhgus/agent-kanban?color=blue" alt="MIT License"></a>
   <a href="https://awesomemygo.dev/apps/agent-kanban"><img src="https://awesomemygo.dev/badge.svg" alt="Listed on Awesome MyGo"></a>
 </p>
@@ -47,10 +47,10 @@ your machine.
 
 ## Download
 
-**[Download the latest release](https://github.com/lzhgus/agent-kanban/releases/latest)** for macOS: a signed and
+**[Download the latest release](https://dl.lzhgus.com/agent-kanban/latest?src=readme)** for macOS: a signed and
 notarized universal app (Apple Silicon and Intel) for macOS 12 or newer,
 about 10 MB. The current version is
-[`agent-kanban-0.1.5.dmg`](https://github.com/lzhgus/agent-kanban/releases/download/v0.1.5/agent-kanban-0.1.5.dmg).
+[`agent-kanban-0.1.5.dmg`](https://dl.lzhgus.com/agent-kanban/latest?src=readme).
 
 1. Open the DMG and drag **Agent Kanban** to Applications.
 2. Open it from Applications, the Dock or Spotlight.
