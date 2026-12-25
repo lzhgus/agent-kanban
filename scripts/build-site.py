@@ -12,7 +12,7 @@ URL = "https://agent-kanban.lzhgus.com"
 REPO = "https://github.com/lzhgus/agent-kanban"
 # The current release, for the structured data and the version shown until the
 # page has asked the GitHub API for the latest one. Bump it on release.
-DMG_VERSION = "0.1.5"
+DMG_VERSION = "0.1.6"
 DMG_URL = f"{REPO}/releases/download/v{DMG_VERSION}/agent-kanban-{DMG_VERSION}.dmg"
 # The download buttons go through the anonymous download counter, which
 # redirects to the latest DMG.

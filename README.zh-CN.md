@@ -44,7 +44,7 @@ git 分支上工作。agent 可以先计划再动手、互相审查对方的工�
 
 **[下载最新版本](https://dl.lzhgus.com/agent-kanban/latest?src=readme)**（macOS）：已签名并经 Apple 公证的通用版应用，
 同时支持 Apple Silicon 和 Intel 芯片，需要 macOS 12 或更新版本，大小约 10 MB。
-当前版本是 [`agent-kanban-0.1.5.dmg`](https://dl.lzhgus.com/agent-kanban/latest?src=readme)。
+当前版本是 [`agent-kanban-0.1.6.dmg`](https://dl.lzhgus.com/agent-kanban/latest?src=readme)。
 
 1. 打开 DMG，把 **Agent Kanban** 拖进“应用程序”文件夹。
 2. 从“应用程序”、Dock 或 Spotlight 打开。

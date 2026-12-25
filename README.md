@@ -50,7 +50,7 @@ your machine.
 **[Download the latest release](https://dl.lzhgus.com/agent-kanban/latest?src=readme)** for macOS: a signed and
 notarized universal app (Apple Silicon and Intel) for macOS 12 or newer,
 about 10 MB. The current version is
-[`agent-kanban-0.1.5.dmg`](https://dl.lzhgus.com/agent-kanban/latest?src=readme).
+[`agent-kanban-0.1.6.dmg`](https://dl.lzhgus.com/agent-kanban/latest?src=readme).
 
 1. Open the DMG and drag **Agent Kanban** to Applications.
 2. Open it from Applications, the Dock or Spotlight.
