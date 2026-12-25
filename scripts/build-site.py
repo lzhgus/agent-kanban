@@ -10,11 +10,13 @@ from pathlib import Path
 SITE = Path(__file__).resolve().parent.parent / "site"
 URL = "https://agent-kanban.lzhgus.com"
 REPO = "https://github.com/lzhgus/agent-kanban"
-# Default download link: the DMG of the current release. The page asks the
-# GitHub API for the latest release when it loads and swaps in its DMG and
-# version, so this only matters if that call fails. Bump it on release.
+# The current release, for the structured data and the version shown until the
+# page has asked the GitHub API for the latest one. Bump it on release.
 DMG_VERSION = "0.1.5"
 DMG_URL = f"{REPO}/releases/download/v{DMG_VERSION}/agent-kanban-{DMG_VERSION}.dmg"
+# The download buttons go through the anonymous download counter, which
+# redirects to the latest DMG.
+DL_URL = "https://dl.lzhgus.com/agent-kanban/latest?src=web"
 RELEASES_API = "https://api.github.com/repos/lzhgus/agent-kanban/releases/latest"
 
 ICONS = {
@@ -203,7 +205,7 @@ def codeblock(cmd, t, label):
 
 
 def dl_button(t, extra=""):
-    return f'<a class="btn btn-primary{extra}" href="{DMG_URL}" data-dl>{DL_SVG}{t["dl"]}</a>'
+    return f'<a class="btn btn-primary{extra}" href="{DL_URL}" data-dl>{DL_SVG}{t["dl"]}</a>'
 
 
 def dl_meta(t, src=True):
@@ -211,11 +213,11 @@ def dl_meta(t, src=True):
     return f'<p class="dl-meta"><span data-dl-ver>v{DMG_VERSION}</span> · {t["dl_meta"]}{link}</p>'
 
 
-# Swap in the latest release's DMG and version. Fails silently: the links
-# keep pointing at DMG_URL. Cached per tab session to spare the rate limit.
+# Show the latest release's version. Fails silently: the page keeps
+# DMG_VERSION. Cached per tab session to spare the rate limit.
 DL_JS = ("<script>(function(){var K='ak-latest',P='" + REPO + "/releases/download/';"
          "function apply(d){if(!d||!d.u||d.u.indexOf(P)!==0)return;"
-         "document.querySelectorAll('a[data-dl]').forEach(function(a){a.href=d.u});"
+         "document.querySelectorAll('a[data-dl]').forEach(function(a){a.href='" + DL_URL + "'});"
          "if(d.v)document.querySelectorAll('[data-dl-ver]').forEach(function(e){e.textContent=d.v})}"
          "try{var c=JSON.parse(sessionStorage.getItem(K));if(c){apply(c);return}}catch(e){}"
          "if(!window.fetch)return;"
