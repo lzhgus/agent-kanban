@@ -198,6 +198,7 @@ type board struct {
 	replyFocus      *Task // focus the reply once after taking over a session
 	search          string
 	more            map[Status]int // extra cards shown in each column
+	landings        map[any]landing
 	diffFocus       ui.Handle
 	now             func() time.Time
 	path            string

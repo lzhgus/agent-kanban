@@ -397,6 +397,7 @@ func quotaView(c *ui.Context, p palette, q *Quota) {
 // ── board ───────────────────────────────────────────────────────────────────
 
 func (b *board) boardPane(c *ui.Context, p palette) {
+	b.trackLandings(c.Now())
 	pane(ui.Column(c).Grow(1).MinWidth(0), p).Children(func() {
 		for _, t := range b.Tasks {
 			if t.Status == Running {
@@ -615,11 +616,18 @@ func (b *board) columnView(c *ui.Context, p palette, list column, width float32)
 	if over {
 		col.Background(p.lime.Alpha(0.16)).Border(1, p.brand.Alpha(0.5)).BorderStyle(ui.BorderDashed)
 	}
+	// The drop itself showed where the card went, unless starting it failed.
 	switch v, _ := ui.Drop[any](col); v := v.(type) {
 	case *Task:
 		b.move(v, s)
+		if l := taskLanding(v); l.column == s && b.landings[v].column != s {
+			b.landings[v] = l
+		}
 	case *Session:
 		b.moveSession(v, s)
+		if key := v.key(); b.sessionStatusAt(v, c.Now()) == s && b.landings[key].column != s {
+			b.landings[key] = landing{column: s}
+		}
 	}
 	if b.Collapsed[s] {
 		col.Padding(10, 0).AlignItems(ui.Center).Cursor(ui.CursorPointer).Label("Expand " + string(s)).Tooltip("Expand " + string(s))
@@ -752,7 +760,7 @@ func (b *board) quickAddView(c *ui.Context, p palette) {
 }
 
 // card is the shared face of a task and a session.
-func card(e ui.Element, p palette, selected bool) {
+func card(e ui.Element, p palette, selected bool, cue ui.Color) {
 	e.Focusable().FocusRing(false).Cursor(ui.CursorPointer).Padding(11, 12, 6, 12).Gap(6).Radius(10).Background(p.card).
 		Shadow(0, 1, 2, 0, p.ink.Alpha(0.06)).InsetShadow(0, 0, 0, 1, p.stroke.Alpha(0.7))
 	pose := ui.Pose{}
@@ -763,6 +771,13 @@ func card(e ui.Element, p palette, selected bool) {
 		e.Shadow(0, 6, 16, -4, p.ink.Alpha(0.14))
 	}
 	e.AnimatePose(pose, ui.Snappy)
+	if cue.A != 0 {
+		width := float32(3)
+		if selected || e.Focused() {
+			width = 4
+		}
+		e.InsetShadow(0, 0, 0, width, cue)
+	}
 	if selected || e.Focused() {
 		e.InsetShadow(0, 0, 0, 2, p.brand)
 	}
@@ -833,12 +848,15 @@ func cardBadge(task *Task, p palette) (string, ui.Color) {
 
 func (b *board) cardView(c *ui.Context, p palette, i boardItem, column Status, width float32) ui.Element {
 	task := i.task
-	var e ui.Element
+	var key any = task
+	if task == nil {
+		key = i.session.key()
+	}
+	e := ui.Column(c.Key(key))
 	var title, agent, dir, note, usage string
 	var working, selected bool
 	color, lines := p.muted, 2
 	if task != nil {
-		e = ui.Column(c.Key(task))
 		title, agent, dir = task.Title, task.Agent, task.Dir
 		working, selected = task.Status == Running, b.selected == task
 		if !started(task) {
@@ -857,7 +875,6 @@ func (b *board) cardView(c *ui.Context, p palette, i boardItem, column Status, w
 		}
 	} else {
 		s := i.session
-		e = ui.Column(c.Key(s.key()))
 		title, agent, dir = s.Title, s.Agent, s.Dir
 		working, selected = s.Working, b.selectedSession == s.key()
 		if !working {
@@ -870,7 +887,7 @@ func (b *board) cardView(c *ui.Context, p palette, i boardItem, column Status, w
 			usage = " · " + tokens(s.Tokens) + " tok"
 		}
 	}
-	card(e.Label(title), p, selected)
+	card(e.Label(title), p, selected, b.landings[key].color(c, p))
 	bg := p.card
 	if column == Failed {
 		bg = bg.Mix(p.red, 0.06)
