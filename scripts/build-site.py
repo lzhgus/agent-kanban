@@ -272,6 +272,7 @@ def page(key):
 <link rel="preload" as="image" href="/media/poster-{lang}.webp" fetchpriority="high">
 <link rel="stylesheet" href="/styles.css">
 <script type="application/ld+json">{{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Agent Kanban","applicationCategory":"DeveloperApplication","operatingSystem":"macOS 12+","downloadUrl":"{DMG_URL}","softwareVersion":"{DMG_VERSION}","license":"https://opensource.org/licenses/MIT","url":"{canonical}","codeRepository":"{REPO}","offers":{{"@type":"Offer","price":"0","priceCurrency":"USD"}}}}</script>
+<script defer src="https://stats.lzhgus.com/v.js"></script>
 </head>
 <body class="lang-{lang}">
 <a class="skip" href="#main">{t["skip"]}</a>
