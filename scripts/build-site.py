@@ -12,6 +12,7 @@ from pathlib import Path
 SITE = Path(__file__).resolve().parent.parent / "site"
 URL = "https://agent-kanban.lzhgus.com"
 REPO = "https://github.com/lzhgus/agent-kanban"
+COFFEE_URL = "https://buymeacoffee.com/lzhgus"
 # The current release, for the structured data and the version shown until the
 # page has asked the GitHub API for the latest one. Bump it on release.
 DMG_VERSION = "0.1.6"
@@ -40,7 +41,7 @@ STRINGS = {
         "desc": "Open-source desktop app that runs Claude Code, GitHub Copilot CLI, Antigravity, Grok Build, Pi, Kimi Code and OpenCode as tasks on one kanban board: a git branch per task, plan first, AI review, and every agent's tokens and quota in one place. Local, no API keys.",
         "og_image": "/og-en.png", "og_locale": "en_US",
         "nav_features": "Features", "nav_flow": "How it works", "nav_start": "Get started",
-        "star": "Star on GitHub", "skip": "Skip to content",
+        "star": "Star on GitHub", "coffee": "Buy me a coffee", "skip": "Skip to content",
         "thanks_path": "/thanks/", "thanks_other_path": "/zh/thanks/",
         "thanks_title": "Agent Kanban is downloading",
         "thanks_desc": "Finish installing Agent Kanban on your Mac.",
@@ -56,7 +57,7 @@ STRINGS = {
         "thanks_retry": "Download didn't start?",
         "thanks_retry_link": "Try again",
         "thanks_star_h": "Free and open source.",
-        "thanks_star_p": "If Agent Kanban saves you time, a star on GitHub helps others find it.",
+        "thanks_star_p": "If Agent Kanban saves you time, leave a star or buy me a coffee.",
         "eyebrow": "Open source · MIT · macOS desktop app",
         "h1": 'One board for all your <span class="hl">coding agents</span>',
         "lede": "Agent Kanban runs Claude Code, GitHub Copilot CLI, Antigravity, Grok Build, Pi, Kimi Code and OpenCode as tasks on a kanban board. Each task gets its own git branch. Agents plan, review each other and ask you questions, and you see every agent's progress, tokens and plan quota in one place.",
@@ -132,7 +133,7 @@ STRINGS = {
         "desc": "开源桌面应用：把 Claude Code、GitHub Copilot CLI、Antigravity、Grok Build、Pi、Kimi Code 和 OpenCode 当作看板上的任务来运行。每个任务一个 git 分支，先计划再动手，AI 互相审查，所有 agent 的 token 用量和额度一目了然。全部本地运行，无需 API key。",
         "og_image": "/og-zh.png", "og_locale": "zh_CN",
         "nav_features": "功能", "nav_flow": "工作流程", "nav_start": "开始使用",
-        "star": "在 GitHub 上 Star", "skip": "跳到正文",
+        "star": "在 GitHub 上 Star", "coffee": "请我喝杯咖啡", "skip": "跳到正文",
         "thanks_path": "/zh/thanks/", "thanks_other_path": "/thanks/",
         "thanks_title": "Agent Kanban 正在下载",
         "thanks_desc": "在 Mac 上完成 Agent Kanban 的安装。",
@@ -148,7 +149,7 @@ STRINGS = {
         "thanks_retry": "下载没有开始？",
         "thanks_retry_link": "再试一次",
         "thanks_star_h": "免费、开源。",
-        "thanks_star_p": "如果 Agent Kanban 帮你省了时间，在 GitHub 上点个 Star 能帮更多人发现它。",
+        "thanks_star_p": "如果 Agent Kanban 帮你省了时间，可以点个 Star，或者请我喝杯咖啡。",
         "eyebrow": "开源 · MIT 协议 · macOS 桌面应用",
         "h1": '一个看板管所有 <span class="hl">coding agent</span>',
         "lede": "Agent Kanban 把 Claude Code、GitHub Copilot CLI、Antigravity、Grok Build、Pi、Kimi Code 和 OpenCode 当作看板上的任务来运行。每个任务在自己的 git 分支上工作；agent 会先做计划、互相审查、向你提问，每个 agent 的进度、token 用量和套餐额度都在一个地方看清楚。",
@@ -225,6 +226,7 @@ BUILD_CMD = 'go run github.com/egoist/mygo/cmd/mygo build -skip-dmg\ncp -R "buil
 
 GH_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true" width="16" height="16"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>'
 DL_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>'
+COFFEE_SVG = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6H11v4.5a3 3 0 0 1-3 3H5.5a3 3 0 0 1-3-3z"/><path d="M11 7h1a1.9 1.9 0 0 1 0 3.8h-1M5.2 1.8c-.6.8.6 1.4 0 2.2M8.2 1.8c-.6.8.6 1.4 0 2.2"/></svg>'
 STAR_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true" width="16" height="16"><path fill="currentColor" d="M8 .25a.75.75 0 01.67.42l1.88 3.81 4.2.61a.75.75 0 01.42 1.28l-3.04 2.96.72 4.19a.75.75 0 01-1.09.79L8 12.33l-3.76 1.98a.75.75 0 01-1.09-.79l.72-4.19L.83 6.37a.75.75 0 01.42-1.28l4.2-.61L7.33.67A.75.75 0 018 .25z"/></svg>'
 
 
@@ -242,9 +244,14 @@ def dl_button(t, extra=""):
     return f'<a class="btn btn-primary{extra}" href="{t["thanks_path"]}">{DL_SVG}{t["dl"]}</a>'
 
 
-def star_button(t, extra=""):
-    return (f'<a class="btn btn-ghost{extra}" href="{REPO}" target="_blank" '
+def star_button(t, extra="", kind="btn-ghost"):
+    return (f'<a class="btn {kind}{extra}" href="{REPO}" target="_blank" '
             f'rel="noopener noreferrer">{STAR_SVG}{t["star"]}</a>')
+
+
+def coffee_button(t):
+    return (f'<a class="btn btn-ghost" href="{COFFEE_URL}" target="_blank" '
+            f'rel="noopener noreferrer">{COFFEE_SVG}{t["coffee"]}</a>')
 
 
 def dl_meta(t, src=True):
@@ -455,6 +462,7 @@ def page(key):
       <a href="{REPO}">GitHub</a>
       <a href="{REPO}/blob/main/LICENSE">{t["foot_license"]}</a>
       <a href="{t["demo_path"]}">{t["foot_demo"]}</a>
+      <a href="{COFFEE_URL}">{t["coffee"]}</a>
       <a href="{t["other_path"]}" hreflang="{t["other_hreflang"]}" lang="{t["other_hreflang"]}">{t["other_label"]}</a>
     </nav>
   </div>
@@ -542,7 +550,10 @@ def thanks_page(key):
         <p class="tstar-h">{t["thanks_star_h"]}</p>
         <p>{t["thanks_star_p"]}</p>
       </div>
-      {star_button(t)}
+      <div class="asks">
+        {star_button(t, kind="btn-primary")}
+        {coffee_button(t)}
+      </div>
     </div>
   </div>
 </main>
@@ -555,6 +566,7 @@ def thanks_page(key):
       <a href="{REPO}">GitHub</a>
       <a href="{REPO}/blob/main/LICENSE">{t["foot_license"]}</a>
       <a href="{t["demo_path"]}">{t["foot_demo"]}</a>
+      <a href="{COFFEE_URL}">{t["coffee"]}</a>
       <a href="{t["thanks_other_path"]}" hreflang="{t["other_hreflang"]}" lang="{t["other_hreflang"]}">{t["other_label"]}</a>
     </nav>
   </div>
