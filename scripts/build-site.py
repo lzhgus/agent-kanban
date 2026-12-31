@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Generate the landing page (site/index.html and site/zh/index.html).
+"""Generate the landing and thank-you pages.
 
-The page is plain HTML/CSS with a little JS. Copy lives in STRINGS below;
-edit it there and run `python3 scripts/build-site.py`. No dependencies.
+Writes site/index.html, site/zh/index.html, site/thanks/index.html and
+site/zh/thanks/index.html. The pages are plain HTML/CSS with a little JS. Copy
+lives in STRINGS below; edit it there and run `python3 scripts/build-site.py`.
+No dependencies.
 """
 from html import escape
 from pathlib import Path
@@ -39,6 +41,22 @@ STRINGS = {
         "og_image": "/og-en.png", "og_locale": "en_US",
         "nav_features": "Features", "nav_flow": "How it works", "nav_start": "Get started",
         "star": "Star on GitHub", "skip": "Skip to content",
+        "thanks_path": "/thanks/", "thanks_other_path": "/zh/thanks/",
+        "thanks_title": "Agent Kanban is downloading",
+        "thanks_desc": "Finish installing Agent Kanban on your Mac.",
+        "thanks_started": "Download started",
+        "thanks_lede": "Follow these three steps to finish installing it on your Mac.",
+        "thanks_steps": [
+            ("Open the DMG", "Open the DMG from your Downloads folder."),
+            ("Drag to Applications", "Drag the Agent Kanban icon into your Applications folder."),
+            ("Open Agent Kanban", "Open Agent Kanban from Applications, the Dock, or Spotlight. You need Git and at least one supported agent CLI installed and signed in, then click New task."),
+        ],
+        "thanks_dmg": "Downloads folder",
+        "thanks_apps": "Applications",
+        "thanks_retry": "Download didn't start?",
+        "thanks_retry_link": "Try again",
+        "thanks_star_h": "Free and open source.",
+        "thanks_star_p": "If Agent Kanban saves you time, a star on GitHub helps others find it.",
         "eyebrow": "Open source · MIT · macOS desktop app",
         "h1": 'One board for all your <span class="hl">coding agents</span>',
         "lede": "Agent Kanban runs Claude Code, GitHub Copilot CLI, Antigravity, Grok Build, Pi, Kimi Code and OpenCode as tasks on a kanban board. Each task gets its own git branch. Agents plan, review each other and ask you questions, and you see every agent's progress, tokens and plan quota in one place.",
@@ -115,6 +133,22 @@ STRINGS = {
         "og_image": "/og-zh.png", "og_locale": "zh_CN",
         "nav_features": "功能", "nav_flow": "工作流程", "nav_start": "开始使用",
         "star": "在 GitHub 上 Star", "skip": "跳到正文",
+        "thanks_path": "/zh/thanks/", "thanks_other_path": "/thanks/",
+        "thanks_title": "Agent Kanban 正在下载",
+        "thanks_desc": "在 Mac 上完成 Agent Kanban 的安装。",
+        "thanks_started": "已开始下载",
+        "thanks_lede": "按下面三步，在 Mac 上完成安装。",
+        "thanks_steps": [
+            ("打开 DMG", "从“下载”文件夹打开 DMG。"),
+            ("拖到“应用程序”", "把 Agent Kanban 图标拖进“应用程序”文件夹。"),
+            ("打开 Agent Kanban", "从“应用程序”、Dock 或 Spotlight 打开 Agent Kanban。你需要 Git，以及至少一个已安装并登录的受支持 agent CLI，然后点 New task。"),
+        ],
+        "thanks_dmg": "下载文件夹",
+        "thanks_apps": "应用程序",
+        "thanks_retry": "下载没有开始？",
+        "thanks_retry_link": "再试一次",
+        "thanks_star_h": "免费、开源。",
+        "thanks_star_p": "如果 Agent Kanban 帮你省了时间，在 GitHub 上点个 Star 能帮更多人发现它。",
         "eyebrow": "开源 · MIT 协议 · macOS 桌面应用",
         "h1": '一个看板管所有 <span class="hl">coding agent</span>',
         "lede": "Agent Kanban 把 Claude Code、GitHub Copilot CLI、Antigravity、Grok Build、Pi、Kimi Code 和 OpenCode 当作看板上的任务来运行。每个任务在自己的 git 分支上工作；agent 会先做计划、互相审查、向你提问，每个 agent 的进度、token 用量和套餐额度都在一个地方看清楚。",
@@ -205,7 +239,12 @@ def codeblock(cmd, t, label):
 
 
 def dl_button(t, extra=""):
-    return f'<a class="btn btn-primary{extra}" href="{DL_URL}" data-dl>{DL_SVG}{t["dl"]}</a>'
+    return f'<a class="btn btn-primary{extra}" href="{t["thanks_path"]}">{DL_SVG}{t["dl"]}</a>'
+
+
+def star_button(t, extra=""):
+    return (f'<a class="btn btn-ghost{extra}" href="{REPO}" target="_blank" '
+            f'rel="noopener noreferrer">{STAR_SVG}{t["star"]}</a>')
 
 
 def dl_meta(t, src=True):
@@ -215,10 +254,14 @@ def dl_meta(t, src=True):
 
 # Show the latest release's version. Fails silently: the page keeps
 # DMG_VERSION. Cached per tab session to spare the rate limit.
+# Download buttons go to the thank-you page; only [data-dl] links (Try again)
+# keep the counted DMG URL.
 DL_JS = ("<script>(function(){var K='ak-latest',P='" + REPO + "/releases/download/';"
          "function apply(d){if(!d||!d.u||d.u.indexOf(P)!==0)return;"
          "document.querySelectorAll('a[data-dl]').forEach(function(a){a.href='" + DL_URL + "'});"
-         "if(d.v)document.querySelectorAll('[data-dl-ver]').forEach(function(e){e.textContent=d.v})}"
+         "if(d.v){document.querySelectorAll('[data-dl-ver]').forEach(function(e){e.textContent=d.v});"
+         "document.querySelectorAll('[data-dmg-name]').forEach(function(e){"
+         "e.textContent='agent-kanban-'+String(d.v).replace(/^v/,'')+'.dmg'})}}"
          "try{var c=JSON.parse(sessionStorage.getItem(K));if(c){apply(c);return}}catch(e){}"
          "if(!window.fetch)return;"
          "fetch('" + RELEASES_API + "',{headers:{Accept:'application/vnd.github+json'}})"
@@ -226,6 +269,11 @@ DL_JS = ("<script>(function(){var K='ak-latest',P='" + REPO + "/releases/downloa
          "var a=j.assets.filter(function(x){return /\\.dmg$/i.test(x.name)})[0];if(!a)return;"
          "var d={u:a.browser_download_url,v:String(j.tag_name||'').slice(0,24)};apply(d);"
          "try{sessionStorage.setItem(K,JSON.stringify(d))}catch(e){}}).catch(function(){})})();</script>")
+
+# Start the DMG with a top-level navigation so the thank-you page stays put
+# when the file is served as an attachment.
+THANKS_DL_JS = ("<script>(function(){var u='" + DL_URL + "';"
+                "window.setTimeout(function(){window.location.assign(u)},300)})();</script>")
 
 
 def page(key):
@@ -299,7 +347,7 @@ def page(key):
     <p class="lede">{t["lede"]}</p>
     <div class="ctas">
       {dl_button(t, " btn-lg")}
-      <a class="btn btn-ghost btn-lg" href="{REPO}">{STAR_SVG}{t["star"]}</a>
+      {star_button(t, " btn-lg")}
     </div>
     {dl_meta(t)}
   </div>
@@ -366,7 +414,10 @@ def page(key):
         <p class="ireq">{t["start_dl_req"]}</p>
       </div>
       <div class="install-cta">
-        {dl_button(t, " btn-lg")}
+        <div class="ctas">
+          {dl_button(t, " btn-lg")}
+          {star_button(t, " btn-lg")}
+        </div>
         {dl_meta(t, src=False)}
       </div>
     </div>
@@ -387,7 +438,7 @@ def page(key):
       <p>{t["cta_p"]}</p>
       <div class="ctas">
         {dl_button(t)}
-        <a class="btn btn-ghost" href="{REPO}">{STAR_SVG}{t["star"]}</a>
+        {star_button(t)}
         <a class="btn btn-ghost" href="{REPO}#readme">{t["cta_readme"]}</a>
       </div>
       {dl_meta(t, src=False)}
@@ -415,11 +466,116 @@ def page(key):
 '''
 
 
+def thanks_page(key):
+    t = STRINGS[key]
+    lang = "zh" if key == "zh" else "en"
+    home = t["path"]
+    canonical = URL + t["thanks_path"]
+    dmg_name = f"agent-kanban-{DMG_VERSION}.dmg"
+    steps_html = []
+    illustrations = [
+        (f'<div class="twin-body"><div class="tdmg" aria-hidden="true"><span></span></div>'
+         f'<p class="tfile" data-dmg-name>{dmg_name}</p></div>'),
+        (f'<div class="twin-body twin-drag">'
+         f'<div class="tapp"><img src="/logo-96.png" width="40" height="40" alt="">'
+         f'<span>Agent Kanban</span></div>'
+         f'<span class="tarrow" aria-hidden="true">→</span>'
+         f'<div class="tapp"><div class="tfolder" aria-hidden="true"></div>'
+         f'<span>{t["thanks_apps"]}</span></div></div>'),
+        (f'<div class="twin-body"><img class="ticon" src="/logo-96.png" width="48" height="48" alt="">'
+         f'<p class="tfile">Agent Kanban</p></div>'),
+    ]
+    for i, ((title, body), art) in enumerate(zip(t["thanks_steps"], illustrations), 1):
+        steps_html.append(
+            f'<li class="tstep"><div class="twin"><div class="tdots" aria-hidden="true">'
+            f'<i></i><i></i><i></i></div>{art}</div>'
+            f'<div class="tcopy"><span class="tnum">{i}</span><div>'
+            f'<h2>{title}</h2><p>{body}</p></div></div></li>'
+        )
+    steps = "".join(steps_html)
+    return f'''<!doctype html>
+<html lang="{t["lang"]}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{t["thanks_title"]}</title>
+<meta name="description" content="{escape(t["thanks_desc"])}">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0c0d0c" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f3f2ec" media="(prefers-color-scheme: light)">
+<link rel="canonical" href="{canonical}">
+<link rel="alternate" hreflang="en" href="{URL}/thanks/">
+<link rel="alternate" hreflang="zh-CN" href="{URL}/zh/thanks/">
+<link rel="alternate" hreflang="x-default" href="{URL}/thanks/">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/styles.css">
+<script defer src="https://stats.lzhgus.com/v.js"></script>
+</head>
+<body class="lang-{lang} thanks-page">
+<a class="skip" href="#main">{t["skip"]}</a>
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="{home}"><img src="/logo-96.png" width="28" height="28" alt=""> Agent Kanban</a>
+    <nav aria-label="Primary" class="links">
+      <a href="{home}#features">{t["nav_features"]}</a>
+      <a href="{home}#flow">{t["nav_flow"]}</a>
+      <a href="{home}#start">{t["nav_start"]}</a>
+    </nav>
+    <div class="nav-r">
+      <a class="lang" href="{t["thanks_other_path"]}" hreflang="{t["other_hreflang"]}" lang="{t["other_hreflang"]}">{t["other_label"]}</a>
+      <a class="btn btn-ghost btn-sm" href="{REPO}">{GH_SVG}<span class="hide-s">GitHub</span></a>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="thanks">
+  <div class="wrap">
+    <p class="eyebrow"><span class="pulse" aria-hidden="true"></span>{t["thanks_started"]}</p>
+    <h1>{t["thanks_title"]}</h1>
+    <p class="lede">{t["thanks_lede"]}</p>
+    <ol class="tsteps">{steps}</ol>
+    <p class="tretry">{t["thanks_retry"]} <a href="{DL_URL}" data-dl>{t["thanks_retry_link"]}</a></p>
+    <div class="tstar">
+      <div>
+        <p class="tstar-h">{t["thanks_star_h"]}</p>
+        <p>{t["thanks_star_p"]}</p>
+      </div>
+      {star_button(t)}
+    </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <a class="brand" href="{home}"><img src="/logo-96.png" width="22" height="22" alt="" loading="lazy"> Agent Kanban</a>
+    <p>{t["foot_built"]}</p>
+    <nav aria-label="Footer">
+      <a href="{REPO}">GitHub</a>
+      <a href="{REPO}/blob/main/LICENSE">{t["foot_license"]}</a>
+      <a href="{t["demo_path"]}">{t["foot_demo"]}</a>
+      <a href="{t["thanks_other_path"]}" hreflang="{t["other_hreflang"]}" lang="{t["other_hreflang"]}">{t["other_label"]}</a>
+    </nav>
+  </div>
+</footer>
+{THANKS_DL_JS}
+{DL_JS}
+<script src="/site.js" defer></script>
+</body>
+</html>
+'''
+
+
 def main():
     (SITE / "index.html").write_text(page("en"), encoding="utf-8")
     (SITE / "zh").mkdir(exist_ok=True)
     (SITE / "zh" / "index.html").write_text(page("zh"), encoding="utf-8")
-    print("wrote site/index.html and site/zh/index.html")
+    (SITE / "thanks").mkdir(exist_ok=True)
+    (SITE / "thanks" / "index.html").write_text(thanks_page("en"), encoding="utf-8")
+    (SITE / "zh" / "thanks").mkdir(exist_ok=True)
+    (SITE / "zh" / "thanks" / "index.html").write_text(thanks_page("zh"), encoding="utf-8")
+    print("wrote landing and thank-you pages")
 
 
 if __name__ == "__main__":
