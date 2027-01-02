@@ -13,6 +13,7 @@ SITE = Path(__file__).resolve().parent.parent / "site"
 URL = "https://agent-kanban.lzhgus.com"
 REPO = "https://github.com/lzhgus/agent-kanban"
 COFFEE_URL = "https://buymeacoffee.com/lzhgus"
+X_URL = "https://x.com/lzhgus"
 # The current release, for the structured data and the version shown until the
 # page has asked the GitHub API for the latest one. Bump it on release.
 DMG_VERSION = "0.1.6"
@@ -41,7 +42,9 @@ STRINGS = {
         "desc": "Open-source desktop app that runs Claude Code, GitHub Copilot CLI, Antigravity, Grok Build, Pi, Kimi Code and OpenCode as tasks on one kanban board: a git branch per task, plan first, AI review, and every agent's tokens and quota in one place. Local, no API keys.",
         "og_image": "/og-en.png", "og_locale": "en_US",
         "nav_features": "Features", "nav_flow": "How it works", "nav_start": "Get started",
-        "star": "Star on GitHub", "coffee": "Buy me a coffee", "skip": "Skip to content",
+        "star": "Star on GitHub", "coffee": "Buy me a coffee", "foot_x": "Follow on X",
+        "thanks_x": 'New versions and new apps: <a href="' + X_URL + '" target="_blank" rel="noopener noreferrer">follow @lzhgus on X</a>',
+        "skip": "Skip to content",
         "thanks_path": "/thanks/", "thanks_other_path": "/zh/thanks/",
         "thanks_title": "Agent Kanban is downloading",
         "thanks_desc": "Finish installing Agent Kanban on your Mac.",
@@ -133,7 +136,9 @@ STRINGS = {
         "desc": "开源桌面应用：把 Claude Code、GitHub Copilot CLI、Antigravity、Grok Build、Pi、Kimi Code 和 OpenCode 当作看板上的任务来运行。每个任务一个 git 分支，先计划再动手，AI 互相审查，所有 agent 的 token 用量和额度一目了然。全部本地运行，无需 API key。",
         "og_image": "/og-zh.png", "og_locale": "zh_CN",
         "nav_features": "功能", "nav_flow": "工作流程", "nav_start": "开始使用",
-        "star": "在 GitHub 上 Star", "coffee": "请我喝杯咖啡", "skip": "跳到正文",
+        "star": "在 GitHub 上 Star", "coffee": "请我喝杯咖啡", "foot_x": "在 X 上关注",
+        "thanks_x": '想知道新版本和新应用，可以<a href="' + X_URL + '" target="_blank" rel="noopener noreferrer">在 X 上关注 @lzhgus</a>。',
+        "skip": "跳到正文",
         "thanks_path": "/zh/thanks/", "thanks_other_path": "/thanks/",
         "thanks_title": "Agent Kanban 正在下载",
         "thanks_desc": "在 Mac 上完成 Agent Kanban 的安装。",
@@ -463,6 +468,7 @@ def page(key):
       <a href="{REPO}/blob/main/LICENSE">{t["foot_license"]}</a>
       <a href="{t["demo_path"]}">{t["foot_demo"]}</a>
       <a href="{COFFEE_URL}">{t["coffee"]}</a>
+      <a href="{X_URL}">{t["foot_x"]}</a>
       <a href="{t["other_path"]}" hreflang="{t["other_hreflang"]}" lang="{t["other_hreflang"]}">{t["other_label"]}</a>
     </nav>
   </div>
@@ -555,6 +561,7 @@ def thanks_page(key):
         {coffee_button(t)}
       </div>
     </div>
+    <p class="tretry">{t["thanks_x"]}</p>
   </div>
 </main>
 
@@ -567,6 +574,7 @@ def thanks_page(key):
       <a href="{REPO}/blob/main/LICENSE">{t["foot_license"]}</a>
       <a href="{t["demo_path"]}">{t["foot_demo"]}</a>
       <a href="{COFFEE_URL}">{t["coffee"]}</a>
+      <a href="{X_URL}">{t["foot_x"]}</a>
       <a href="{t["thanks_other_path"]}" hreflang="{t["other_hreflang"]}" lang="{t["other_hreflang"]}">{t["other_label"]}</a>
     </nav>
   </div>
